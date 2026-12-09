@@ -1,28 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import {
-  Clock,
-  CheckCircle2,
-  Users,
-  Package,
-  TrendingUp,
-  Calendar,
-  FilePlus,
-  Trophy,
-  ShoppingCart,
+  Clock, Users, Package, TrendingUp, Trophy, Route, Wallet, CalendarDays, Receipt, Globe2, CheckCircle2,
 } from "lucide-react";
-import { StatCard } from "@/components/dashboard/stat-card";
+import { StatCard, StatCardSkeleton } from "@/components/dashboard/stat-card";
 import { SalesChart } from "@/components/dashboard/sales-chart";
-import { RevenueBreakdownChart } from "@/components/dashboard/revenue-breakdown-chart";
-import { TopRoutesChart } from "@/components/dashboard/top-routes-chart";
+import { RankedList } from "@/components/dashboard/ranked-list";
 import { RecentRequests, RecentRequest } from "@/components/dashboard/recent-requests";
+import { DashboardHeader, localToday } from "@/components/dashboard/dashboard-header";
 import { generateMonthOptions } from "@/components/dashboard/dashboard-utils";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Money } from "@/components/ui/money";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
 
 interface DashboardData {
@@ -36,6 +28,9 @@ interface DashboardData {
     monthly_cartons: number;
     yearly_revenue: number;
     yearly_cartons: number;
+    today_revenue?: number;
+    outstanding_balance?: number;
+    customers_with_balance?: number;
   };
   trend: Array<{ month: string; revenue: number; cartons: number }>;
   topProducts: Array<{ product_id: number; product_name: string; total_revenue: number; total_cartons: number }>;
@@ -45,216 +40,208 @@ interface DashboardData {
   topRoutes: Array<{ route: string; cartons: number; revenue: number; orders: number }>;
 }
 
+export function DashboardSkeleton() {
+  return (
+    <div className="space-y-6" role="status" aria-label="Loading dashboard">
+      <div className="space-y-2">
+        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-4 w-40" />
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => <StatCardSkeleton key={i} />)}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Skeleton className="h-[320px] rounded-xl lg:col-span-2" />
+        <Skeleton className="h-[320px] rounded-xl" />
+      </div>
+      <span className="sr-only">Loading…</span>
+    </div>
+  );
+}
+
 export function AdminDashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
   const months = generateMonthOptions();
   const [selectedMonth, setSelectedMonth] = useState(months[0].value);
 
   useEffect(() => {
     setLoading(true);
-    fetch(`/api/dashboard?month=${selectedMonth}`)
+    setFailed(false);
+    const tz = -new Date().getTimezoneOffset();
+    fetch(`/api/dashboard?month=${selectedMonth}&today=${localToday()}&tz=${tz}`)
       .then(async (r) => {
         const d = await r.json();
         if (!r.ok) {
           toast.error(d.error || "Failed to load dashboard");
           setData(null);
+          setFailed(true);
         } else {
           setData(d);
         }
         setLoading(false);
       })
-      .catch(() => { setData(null); setLoading(false); });
-  }, [selectedMonth]);
+      .catch(() => { setData(null); setFailed(true); setLoading(false); });
+  }, [selectedMonth, reload]);
 
-  if (loading) {
+  if (loading) return <DashboardSkeleton />;
+
+  if (!data) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-28 rounded-xl bg-muted" />
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-40 rounded-xl bg-muted" />
-          ))}
-        </div>
-      </div>
+      <Card>
+        <EmptyState
+          icon={TrendingUp}
+          title="Couldn't load the dashboard"
+          description={failed ? "Check your connection and try again." : undefined}
+          action={<Button onClick={() => setReload((n) => n + 1)}>Try again</Button>}
+        />
+      </Card>
     );
   }
 
-  if (!data) return null;
-
   const { stats } = data;
+  const monthLabel = months.find((m) => m.value === selectedMonth)?.label;
+  const topP = data.topProducts.filter((p) => Number(p.total_cartons) > 0);
+  const topC = data.topCustomers.filter((c) => Number(c.total_orders) > 0);
+  const maxP = Math.max(1, ...topP.map((p) => Number(p.total_revenue)));
+  const maxC = Math.max(1, ...topC.map((c) => Number(c.total_revenue)));
+  const maxR = Math.max(1, ...data.topRoutes.map((r) => Number(r.cartons)));
+  const local = data.exportVsLocal.find((e) => !Number(e.is_export));
+  const exp = data.exportVsLocal.find((e) => Number(e.is_export));
+  const marketTotal = (Number(local?.revenue) || 0) + (Number(exp?.revenue) || 0);
+  const localShare = marketTotal ? (Number(local?.revenue) || 0) / marketTotal : 0;
 
   return (
     <div className="space-y-6">
-      {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">East African Spirit (T) Ltd</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-            <SelectTrigger className="w-44">
-              <Calendar className="h-4 w-4 mr-2 text-muted-foreground" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {months.map((m) => (
-                <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button asChild>
-            <Link href="/requests/new">
-              <FilePlus className="h-4 w-4" />
-              New Request
-            </Link>
-          </Button>
-        </div>
-      </div>
+      <DashboardHeader months={months} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} />
 
-      {/* Stats row 1 */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {/* Headline numbers */}
+      <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard
-          title="Pending Requests"
-          value={stats.pending_requests}
+          className="col-span-2 sm:col-span-1"
+          title="Today's sales"
+          value={<Money value={stats.today_revenue ?? 0} />}
+          subtitle="Approved & dispatched today"
+          icon={Receipt}
+          tone="gold"
+        />
+        <StatCard
+          title="Pending approvals"
+          value={stats.pending_requests.toLocaleString()}
+          subtitle="Awaiting a decision"
           icon={Clock}
-          color="amber"
-          subtitle="Awaiting approval"
+          tone="amber"
+          href="/requests"
         />
         <StatCard
-          title="Approved Requests"
-          value={stats.approved_requests}
-          icon={CheckCircle2}
-          color="emerald"
-          subtitle="Ready to dispatch"
+          title="Outstanding"
+          value={
+            <>
+              <Money value={stats.outstanding_balance ?? 0} compact className="sm:hidden" />
+              <Money value={stats.outstanding_balance ?? 0} className="hidden sm:inline" />
+            </>
+          }
+          subtitle={`${(stats.customers_with_balance ?? 0).toLocaleString()} customers owe`}
+          icon={Wallet}
+          tone="rose"
+          href="/payments"
         />
         <StatCard
-          title="Total Customers"
-          value={stats.total_customers}
+          className="col-span-2 sm:col-span-1"
+          title="This month"
+          value={<Money value={stats.monthly_revenue} />}
+          subtitle={`${stats.monthly_cartons.toLocaleString()} cartons · ${monthLabel}`}
+          icon={CalendarDays}
+          tone="brand"
+        />
+      </section>
+
+      {/* Chart + at a glance */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <SalesChart data={data.trend} metric="revenue" />
+        </div>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">At a glance</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-0 divide-y text-sm">
+            <GlanceRow icon={TrendingUp} label="All-time sales" value={<Money value={stats.total_revenue} />} />
+            <GlanceRow icon={CalendarDays} label={`${selectedMonth.slice(0, 4)} sales`} value={<Money value={stats.yearly_revenue} />} />
+            <GlanceRow icon={Package} label={`${selectedMonth.slice(0, 4)} cartons`} value={stats.yearly_cartons.toLocaleString()} />
+            <GlanceRow icon={CheckCircle2} label="Approved, not dispatched" value={stats.approved_requests.toLocaleString()} />
+            <GlanceRow icon={Users} label="Customers" value={stats.total_customers.toLocaleString()} />
+            <GlanceRow icon={Package} label="Products" value={stats.total_products.toLocaleString()} />
+            {marketTotal > 0 && (
+              <div className="space-y-2 pt-3">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1.5"><Globe2 className="h-3.5 w-3.5" /> Local vs export</span>
+                  <span className="tabular">{Math.round(localShare * 100)}% / {100 - Math.round(localShare * 100)}%</span>
+                </div>
+                <div className="flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                  <div className="bg-primary" style={{ width: `${localShare * 100}%` }} />
+                  <div className="bg-chart-2" style={{ width: `${(1 - localShare) * 100}%` }} />
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <RankedList
+          title="Top products"
+          description="By sales value"
+          icon={Trophy}
+          rows={topP.map((p) => ({
+            key: p.product_id,
+            label: p.product_name,
+            value: <Money value={Number(p.total_revenue)} compact />,
+            detail: `${Number(p.total_cartons).toLocaleString()} ctn`,
+            share: Number(p.total_revenue) / maxP,
+          }))}
+        />
+        <RankedList
+          title="Top customers"
+          description="By sales value"
           icon={Users}
-          color="indigo"
+          rows={topC.map((c) => ({
+            key: c.customer_id,
+            label: c.customer_name,
+            value: <Money value={Number(c.total_revenue)} compact />,
+            detail: `${Number(c.total_orders).toLocaleString()} orders`,
+            share: Number(c.total_revenue) / maxC,
+          }))}
         />
-        <StatCard
-          title="Products"
-          value={stats.total_products}
-          icon={Package}
-          color="purple"
-        />
-      </div>
-
-      {/* Revenue stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard
-          title="All-Time Revenue"
-          value={formatCurrency(stats.total_revenue)}
-          icon={TrendingUp}
-          color="indigo"
-          subtitle="All approved & dispatched"
-        />
-        <StatCard
-          title={`${selectedMonth.slice(0, 4)} Revenue`}
-          value={formatCurrency(stats.yearly_revenue)}
-          icon={TrendingUp}
-          color="purple"
-          subtitle={`${stats.yearly_cartons.toLocaleString()} cartons`}
-        />
-        <StatCard
-          title="Monthly Revenue"
-          value={formatCurrency(stats.monthly_revenue)}
-          icon={TrendingUp}
-          color="emerald"
-          subtitle={months.find((m) => m.value === selectedMonth)?.label}
-        />
-        <StatCard
-          title="Monthly Cartons"
-          value={stats.monthly_cartons.toLocaleString()}
-          icon={ShoppingCart}
-          color="blue"
-          subtitle="Cartons sold this month"
+        <RankedList
+          title="Top routes"
+          description="By cartons delivered"
+          icon={Route}
+          rows={data.topRoutes.map((r) => ({
+            key: r.route,
+            label: r.route,
+            value: `${Number(r.cartons).toLocaleString()} ctn`,
+            detail: `${Number(r.orders).toLocaleString()} trips`,
+            share: Number(r.cartons) / maxR,
+          }))}
         />
       </div>
 
-      {/* Sales Trend (full width) */}
-      <SalesChart data={data.trend} />
-
-      {/* Market breakdown + Top routes */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <RevenueBreakdownChart data={data.exportVsLocal} />
-        <TopRoutesChart data={data.topRoutes} />
-      </div>
-
-      {/* Top Products + Top Customers */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-3 grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <div className="space-y-4">
-          {/* Top Products */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base flex items-center gap-2">
-                <Trophy className="h-4 w-4 text-amber-500" />
-                Top Products
-              </CardTitle>
-              <CardDescription>By revenue (approved/dispatched)</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {data.topProducts.map((p, i) => (
-                <div key={p.product_id} className="flex items-center gap-3">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-bold shrink-0">
-                    {i + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium truncate">{p.product_name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {formatCurrency(p.total_revenue)} · {p.total_cartons} cartons
-                    </p>
-                  </div>
-                </div>
-              ))}
-              {!data.topProducts.length && (
-                <p className="text-sm text-muted-foreground">No data available</p>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Top Customers */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base flex items-center gap-2">
-                <Users className="h-4 w-4 text-indigo-500" />
-                Top Customers
-              </CardTitle>
-              <CardDescription>By revenue (approved/dispatched)</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {data.topCustomers.map((c, i) => (
-                <div key={c.customer_id} className="flex items-center gap-3">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-bold shrink-0">
-                    {i + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium truncate">{c.customer_name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {formatCurrency(c.total_revenue)} · {c.total_orders} orders
-                    </p>
-                  </div>
-                </div>
-              ))}
-              {!data.topCustomers.length && (
-                <p className="text-sm text-muted-foreground">No data available</p>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-        </div>
-      </div>
-
-      {/* Recent Requests */}
       <RecentRequests requests={data.recentRequests} />
+    </div>
+  );
+}
+
+function GlanceRow({ icon: Icon, label, value }: { icon: typeof Users; label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2.5">
+      <span className="flex items-center gap-2 text-muted-foreground">
+        <Icon className="h-4 w-4" aria-hidden="true" />
+        {label}
+      </span>
+      <span className="tabular font-medium">{value}</span>
     </div>
   );
 }

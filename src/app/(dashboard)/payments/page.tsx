@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/components/ui/empty-state";
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { Wallet, Plus, Search, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
@@ -261,9 +262,7 @@ export default function PaymentsPage() {
               ))}
             </div>
           ) : rows.length === 0 ? (
-            <p className="text-center text-sm text-muted-foreground py-12">
-              No payments recorded yet
-            </p>
+            <EmptyState icon={Wallet} title="No payments found" description="Payments you record appear here and on the customer's statement." />
           ) : (
             <div className="divide-y">
               {rows.map((p) => (

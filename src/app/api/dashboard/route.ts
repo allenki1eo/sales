@@ -166,6 +166,60 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
+    // Additive, admin-only figures for the dashboard header cards. They reuse
+    // the existing revenue rules (approved/dispatched items net of approved
+    // credit notes; invoice = items + EFD) and do not alter any figure above.
+    let todayRevenue = 0;
+    let outstanding = { total: 0, customers: 0 };
+    if (isAdmin) {
+      const todayParam = searchParams.get("today") || "";
+      const today = /^\d{4}-\d{2}-\d{2}$/.test(todayParam) ? todayParam : new Date().toISOString().slice(0, 10);
+      // created_at is stored in UTC; shift it by the caller's offset so "today" is their local day.
+      const tz = Math.max(-840, Math.min(840, parseInt(searchParams.get("tz") || "0", 10) || 0));
+      const shift = `${tz >= 0 ? "+" : ""}${tz} minutes`;
+      const [todaySales, todayCredits, balances] = await Promise.all([
+        db.execute({
+          sql: `SELECT COALESCE(SUM(ri.total_price), 0) as total
+                FROM request_items ri
+                JOIN requests r ON ri.request_id = r.id
+                WHERE r.status IN ('approved','dispatched')
+                AND date(r.created_at, ?) = ?`,
+          args: [shift, today],
+        }),
+        db.execute({
+          sql: `SELECT COALESCE(SUM(cni.total_price), 0) as total
+                FROM credit_note_items cni
+                JOIN credit_notes cn ON cni.credit_note_id = cn.id
+                WHERE cn.status = 'approved' AND cn.credit_date = ?`,
+          args: [today],
+        }),
+        // Same arithmetic as the customer statement closing balance, per customer.
+        db.execute(`
+          SELECT c.id,
+                 COALESCE(c.opening_balance, 0)
+                 + COALESCE((SELECT SUM(ri.total_price) FROM requests r
+                             JOIN request_items ri ON ri.request_id = r.id
+                             WHERE r.customer_id = c.id AND r.status IN ('approved','dispatched')), 0)
+                 + CASE WHEN c.charges_efd = 1
+                        THEN COALESCE((SELECT SUM(ri.quantity) FROM requests r
+                                       JOIN request_items ri ON ri.request_id = r.id
+                                       WHERE r.customer_id = c.id AND r.status IN ('approved','dispatched')), 0)
+                             * COALESCE(c.efd_profit_per_carton, 0)
+                        ELSE 0 END
+                 - COALESCE((SELECT SUM(cni.total_price) FROM credit_notes cn
+                             JOIN credit_note_items cni ON cni.credit_note_id = cn.id
+                             WHERE cn.customer_id = c.id AND cn.status = 'approved'), 0)
+                 - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.customer_id = c.id), 0)
+                   AS balance
+          FROM customers c`),
+      ]);
+      todayRevenue = (Number(todaySales.rows[0].total) || 0) - (Number(todayCredits.rows[0].total) || 0);
+      for (const row of balances.rows) {
+        const b = Number(row.balance) || 0;
+        if (b > 0.5) { outstanding.total += b; outstanding.customers += 1; }
+      }
+    }
+
     if (!isAdmin) {
       // Operations-only payload: no revenue, prices, or margin figures.
       return NextResponse.json({
@@ -218,6 +272,9 @@ export async function GET(req: NextRequest) {
         monthly_cartons:   Number(monthlyCartons.rows[0].total) || 0,
         yearly_revenue:    (Number(yearlyRevenue.rows[0].total) || 0) - (Number(yearlyCredits.rows[0].total) || 0),
         yearly_cartons:    Number(yearlyCartons.rows[0].total) || 0,
+        today_revenue:            todayRevenue,
+        outstanding_balance:      outstanding.total,
+        customers_with_balance:   outstanding.customers,
       },
       trend:          trend.rows,
       topProducts:    topProducts.rows,

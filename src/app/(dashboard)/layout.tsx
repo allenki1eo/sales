@@ -4,13 +4,14 @@ import { useState, useEffect } from "react";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
+import { BottomNav } from "@/components/layout/bottom-nav";
+import { BrandMark } from "@/components/brand/brand-mark";
 import { OfflineSync } from "@/components/pwa/offline-sync";
 import { InstallPrompt } from "@/components/pwa/install-prompt";
 import { useAppUser } from "@/lib/use-app-user";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, status } = useAppUser();
-  const [mobileOpen, setMobileOpen]       = useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
 
   // Persist desktop sidebar preference
@@ -28,10 +29,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   if (status === "loading") {
     return (
-      <div className="flex h-screen items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          <p className="text-sm text-muted-foreground">Loading...</p>
+      <div className="flex h-[100dvh] items-center justify-center" role="status" aria-live="polite">
+        <div className="flex flex-col items-center gap-4">
+          <BrandMark className="h-12 w-12 animate-pulse rounded-2xl" iconClassName="h-6 w-6" />
+          <p className="text-sm text-muted-foreground">Loading…</p>
         </div>
       </div>
     );
@@ -40,19 +41,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   if (!user) redirect("/login");
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar
-        mobileOpen={mobileOpen}
-        onMobileClose={() => setMobileOpen(false)}
-        collapsed={desktopCollapsed}
-      />
-      <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
-        <Header
-          onMenuClick={() => setMobileOpen(true)}
-          onCollapseClick={toggleDesktop}
-          collapsed={desktopCollapsed}
-        />
-        <main className="flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:p-6">
+    <div className="app-shell flex h-[100dvh] overflow-hidden bg-background">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
+      >
+        Skip to content
+      </a>
+      <Sidebar collapsed={desktopCollapsed} />
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <Header onCollapseClick={toggleDesktop} collapsed={desktopCollapsed} />
+        {/* Bottom padding clears the phone tab bar (4rem) plus the home indicator */}
+        <main
+          id="main"
+          className="flex-1 overflow-y-auto px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-8 lg:pb-10 lg:pt-6"
+        >
           <div className="mx-auto mb-4 max-w-6xl space-y-2 empty:hidden">
             <OfflineSync />
             <InstallPrompt />
@@ -60,6 +63,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           {children}
         </main>
       </div>
+      <BottomNav />
     </div>
   );
 }

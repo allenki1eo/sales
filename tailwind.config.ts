@@ -50,6 +50,25 @@ const config: Config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        gold: {
+          DEFAULT: "hsl(var(--gold))",
+          foreground: "hsl(var(--gold-foreground))",
+        },
+        success: "hsl(var(--success))",
+        warning: "hsl(var(--warning))",
+        chart: {
+          1: "hsl(var(--chart-1))",
+          2: "hsl(var(--chart-2))",
+          3: "hsl(var(--chart-3))",
+          4: "hsl(var(--chart-4))",
+          5: "hsl(var(--chart-5))",
+        },
+        // Cognac scale for the few places that need a fixed brand tint
+        brand: {
+          50: "#fbf6f1", 100: "#f5e8db", 200: "#ebcfb5", 300: "#deaf86",
+          400: "#cf8a56", 500: "#c26f37", 600: "#a8572a", 700: "#8a4520",
+          800: "#6f381e", 900: "#5b301c", 950: "#321710",
+        },
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",
@@ -83,12 +102,17 @@ const config: Config = {
           from: { opacity: "0" },
           to: { opacity: "1" },
         },
+        "slide-up": {
+          from: { transform: "translateY(100%)" },
+          to: { transform: "translateY(0)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "slide-in-from-left": "slide-in-from-left 0.3s ease-out",
         "fade-in": "fade-in 0.3s ease-out",
+        "slide-up": "slide-up 0.25s cubic-bezier(0.32, 0.72, 0, 1)",
       },
     },
   },

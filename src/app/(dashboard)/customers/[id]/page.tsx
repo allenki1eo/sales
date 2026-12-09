@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -30,13 +31,6 @@ interface MonthGroup {
   total_cartons: number;
   total_orders: number;
 }
-
-const STATUS_COLORS: Record<string, string> = {
-  pending:    "bg-amber-100 text-amber-700",
-  approved:   "bg-emerald-100 text-emerald-700",
-  dispatched: "bg-blue-100 text-blue-700",
-  rejected:   "bg-red-100 text-red-700",
-};
 
 function groupByMonth(orders: Order[]): MonthGroup[] {
   const map = new Map<string, MonthGroup>();
@@ -186,11 +180,11 @@ export default function ViewCustomerPage() {
 
       {/* Badges */}
       <div className="flex gap-2 flex-wrap">
-        <span className={`text-sm px-3 py-1 rounded-lg font-medium ${customer.is_export ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"}`}>
+        <span className={`text-sm px-3 py-1 rounded-lg font-medium ${customer.is_export ? "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"}`}>
           {customer.is_export ? "Export Customer (No VAT)" : "Local Customer (18% VAT)"}
         </span>
         {!!customer.charges_efd && (
-          <span className="text-sm bg-amber-100 text-amber-700 px-3 py-1 rounded-lg font-medium">
+          <span className="text-sm bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300 px-3 py-1 rounded-lg font-medium">
             EFD Machine · TZS {customer.efd_profit_per_carton}/carton
           </span>
         )}
@@ -212,7 +206,7 @@ export default function ViewCustomerPage() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
-                <Package className="h-4 w-4 text-indigo-600" />
+                <Package className="h-4 w-4 text-primary" />
                 Custom Pricing
               </CardTitle>
               <CardDescription>
@@ -270,7 +264,7 @@ export default function ViewCustomerPage() {
               </div>
               <div className="rounded-lg border bg-card p-3 text-center">
                 <p className="text-xs text-muted-foreground">Lifetime Value</p>
-                <p className="text-lg font-bold mt-0.5 text-indigo-600">{formatCurrency(lifetimeValue)}</p>
+                <p className="text-lg font-bold mt-0.5 text-primary">{formatCurrency(lifetimeValue)}</p>
               </div>
               <div className="rounded-lg border bg-card p-3 text-center">
                 <p className="text-xs text-muted-foreground">Total Cartons</p>
@@ -312,7 +306,7 @@ export default function ViewCustomerPage() {
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <p className="font-semibold text-sm text-indigo-600">{formatCurrency(group.total_value)}</p>
+                          <p className="font-semibold text-sm text-primary">{formatCurrency(group.total_value)}</p>
                           <p className="text-xs text-muted-foreground">month total</p>
                         </div>
                       </div>
@@ -346,9 +340,7 @@ export default function ViewCustomerPage() {
                                 <p className="text-sm font-medium">{formatCurrency(Number(o.total_value))}</p>
                                 <p className="text-xs text-muted-foreground">{Number(o.total_cartons).toLocaleString()} cartons</p>
                               </div>
-                              <span className={`text-xs px-2 py-0.5 rounded capitalize ${STATUS_COLORS[o.status] || "bg-muted text-muted-foreground"}`}>
-                                {o.status}
-                              </span>
+                              <StatusBadge status={o.status} />
                               <ArrowRight className="h-3 w-3 text-muted-foreground" />
                             </div>
                           </Link>

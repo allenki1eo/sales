@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/components/ui/empty-state";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -124,10 +125,7 @@ export default function CustomersPage() {
               {[...Array(5)].map((_, i) => <div key={i} className="h-16 rounded-lg bg-muted animate-pulse" />)}
             </div>
           ) : customers.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
-              <Users className="h-10 w-10 mb-3 opacity-30" />
-              <p className="font-medium">No customers found</p>
-            </div>
+            <EmptyState icon={Users} title="No customers found" description="Try a different search." />
           ) : (
             <>
               {/* Desktop table */}
@@ -156,10 +154,10 @@ export default function CustomersPage() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex gap-1.5">
-                            <span className={`text-xs px-2 py-0.5 rounded-md ${c.is_export ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"}`}>
+                            <span className={`text-xs px-2 py-0.5 rounded-md ${c.is_export ? "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"}`}>
                               {c.is_export ? "Export" : "Local"}
                             </span>
-                            {!!c.charges_efd && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md">EFD</span>}
+                            {!!c.charges_efd && <span className="text-xs bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300 px-2 py-0.5 rounded-md">EFD</span>}
                           </div>
                         </td>
                         <td className="px-4 py-3">
@@ -191,10 +189,10 @@ export default function CustomersPage() {
                         {c.phone && <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5"><Phone className="h-3 w-3" />{c.phone}</p>}
                       </div>
                       <div className="flex gap-1.5 shrink-0">
-                        <span className={`text-xs px-2 py-0.5 rounded-md ${c.is_export ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"}`}>
+                        <span className={`text-xs px-2 py-0.5 rounded-md ${c.is_export ? "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"}`}>
                           {c.is_export ? "Export" : "Local"}
                         </span>
-                        {!!c.charges_efd && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md">EFD</span>}
+                        {!!c.charges_efd && <span className="text-xs bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300 px-2 py-0.5 rounded-md">EFD</span>}
                       </div>
                     </div>
                     <div className="flex gap-2">

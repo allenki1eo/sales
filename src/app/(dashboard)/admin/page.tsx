@@ -31,9 +31,9 @@ const userSchema = z.object({
 type UserForm = z.infer<typeof userSchema>;
 
 const roleConfig = {
-  admin: { label: "Administrator", className: "bg-purple-100 text-purple-700" },
-  accountant: { label: "Accountant", className: "bg-blue-100 text-blue-700" },
-  sales_officer: { label: "Sales Officer", className: "bg-green-100 text-green-700" },
+  admin: { label: "Administrator", className: "bg-purple-100 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300" },
+  accountant: { label: "Accountant", className: "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" },
+  sales_officer: { label: "Sales Officer", className: "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300" },
 };
 
 export default function AdminPage() {
@@ -115,7 +115,7 @@ export default function AdminPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
-            <ShieldCheck className="h-6 w-6 text-indigo-600" />
+            <ShieldCheck className="h-6 w-6 text-primary" />
             Admin Panel
           </h1>
           <p className="text-sm text-muted-foreground">Manage system users and roles</p>
@@ -156,7 +156,7 @@ export default function AdminPage() {
                         <tr key={u.id} className="border-b hover:bg-muted/30 transition-colors">
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-2">
-                              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold">
+                              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold">
                                 {u.full_name.charAt(0).toUpperCase()}
                               </div>
                               <span className="font-medium">{u.full_name}</span>
@@ -198,7 +198,7 @@ export default function AdminPage() {
                   return (
                     <div key={u.id} className="flex items-center justify-between p-4">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 font-bold">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary font-bold">
                           {u.full_name.charAt(0).toUpperCase()}
                         </div>
                         <div>

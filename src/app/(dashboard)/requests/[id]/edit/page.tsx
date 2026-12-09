@@ -205,7 +205,7 @@ export default function EditRequestPage() {
             <Separator />
             <div className="text-right">
               <span className="text-sm text-muted-foreground mr-3">Subtotal:</span>
-              <span className="font-bold text-indigo-600">{formatCurrency(subtotal)}</span>
+              <span className="font-bold text-primary">{formatCurrency(subtotal)}</span>
             </div>
           </CardContent>
         </Card>
