@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSession, signOut } from "next-auth/react";
+import { useAppUser, useSignOut } from "@/lib/use-app-user";
 import {
   LayoutDashboard, FilePlus, FileText, Users,
   Package, ShieldCheck, LogOut, Wine, X,
@@ -35,10 +35,11 @@ const navItems = [
 
 export function Sidebar({ mobileOpen, onMobileClose, collapsed }: SidebarProps) {
   const pathname  = usePathname();
-  const { data: session } = useSession();
+  const { user } = useAppUser();
+  const signOut = useSignOut();
 
-  const isAdmin = session?.user?.role === "admin";
-  const initials = session?.user?.name
+  const isAdmin = user?.role === "admin";
+  const initials = user?.name
     ?.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2) ?? "U";
 
   const roleLabel: Record<string, string> = {
@@ -159,8 +160,8 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed }: SidebarProps) 
                   </Avatar>
                 </TooltipTrigger>
                 <TooltipContent side="right">
-                  <p className="font-medium">{session?.user?.name}</p>
-                  <p className="text-xs opacity-70">{roleLabel[session?.user?.role ?? ""] ?? "User"}</p>
+                  <p className="font-medium">{user?.name}</p>
+                  <p className="text-xs opacity-70">{roleLabel[user?.role ?? ""] ?? "User"}</p>
                 </TooltipContent>
               </Tooltip>
               <Tooltip>
@@ -168,7 +169,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed }: SidebarProps) 
                   <Button
                     variant="ghost" size="icon"
                     className="h-8 w-8 text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-white"
-                    onClick={() => signOut({ callbackUrl: "/login" })}
+                    onClick={() => signOut()}
                   >
                     <LogOut className="h-4 w-4" />
                   </Button>
@@ -186,17 +187,17 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed }: SidebarProps) 
                 </Avatar>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium truncate text-sidebar-foreground">
-                    {session?.user?.name}
+                    {user?.name}
                   </p>
                   <Badge variant="outline" className="text-xs border-sidebar-border text-sidebar-foreground/60 px-1.5 py-0">
-                    {roleLabel[session?.user?.role ?? ""] ?? "User"}
+                    {roleLabel[user?.role ?? ""] ?? "User"}
                   </Badge>
                 </div>
               </div>
               <Button
                 variant="ghost" size="sm"
                 className="w-full justify-start gap-2 text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-white"
-                onClick={() => signOut({ callbackUrl: "/login" })}
+                onClick={() => signOut()}
               >
                 <LogOut className="h-4 w-4" />
                 Sign Out

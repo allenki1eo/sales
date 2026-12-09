@@ -259,7 +259,7 @@ export default function ViewRequestPage() {
                 <span className={`text-xs px-2 py-0.5 rounded-md ${request.is_export ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"}`}>
                   {request.is_export ? "Export (No VAT)" : "Local (18% VAT)"}
                 </span>
-                {request.charges_efd && (
+                {!!request.charges_efd && (
                   <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md">EFD Charges</span>
                 )}
               </div>
@@ -338,7 +338,7 @@ export default function ViewRequestPage() {
                     <span>{formatCurrency(vatAmount)}</span>
                   </div>
                 )}
-                {request.charges_efd && (
+                {!!request.charges_efd && (
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">
                       EFD Charge ({formatCurrency(request.efd_profit_per_carton)}/ctn × {totalCartons.toLocaleString()} ctns)
@@ -497,7 +497,7 @@ export default function ViewRequestPage() {
                   </td>
                 </tr>
               )}
-              {request.charges_efd && (
+              {!!request.charges_efd && (
                 <tr>
                   <td colSpan={2} style={{ border: "1px solid #ccc", padding: "4px 5px" }}>&nbsp;</td>
                   <td colSpan={2} style={{ border: "1px solid #ccc", padding: "4px 5px", textAlign: "right", fontWeight: "bold", backgroundColor: "#fffbea", fontSize: "8.5pt" }}>

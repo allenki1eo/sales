@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,13 +20,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { cn, formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
+import { loadSnapshot, priceFor, type SalesSnapshot, type SnapshotCustomer } from "@/lib/offline-snapshot";
+import { enqueueRequest, newClientRef } from "@/lib/offline-queue";
+import { useAppUser, useOnline } from "@/lib/use-app-user";
 
-interface Customer {
-  id: number; name: string; location: string; phone: string;
-  is_export: boolean; charges_efd: boolean; efd_profit_per_carton: number;
-}
-interface Product { id: number; name: string; default_price: number; carton_weight: number; }
-interface CustomerPrice { product_id: number; product_name: string; price: number; }
+type Customer = SnapshotCustomer;
 
 const schema = z.object({
   customer_id: z.string().min(1, "Customer is required"),
@@ -45,9 +43,14 @@ type FormData = z.infer<typeof schema>;
 
 export default function NewRequestPage() {
   const router = useRouter();
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [customerPrices, setCustomerPrices] = useState<CustomerPrice[]>([]);
+  const { user } = useAppUser();
+  const online = useOnline();
+  const [snapshot, setSnapshot] = useState<SalesSnapshot | null>(null);
+  const [stale, setStale] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const clientRef = useRef(newClientRef());
+  const customers = snapshot?.customers ?? [];
+  const products = snapshot?.products ?? [];
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [customerSearch, setCustomerSearch] = useState("");
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
@@ -55,7 +58,7 @@ export default function NewRequestPage() {
 
   const today = new Date();
   const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const { register, control, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormData>({
+  const { register, control, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       request_date: localToday,
@@ -68,34 +71,44 @@ export default function NewRequestPage() {
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
   const watchedItems = watch("items");
 
+  // One request for customers + products + prices (was three), kept on the
+  // device so the form still opens and prices correctly with no signal.
   useEffect(() => {
-    Promise.all([
-      fetch("/api/customers?all=true").then((r) => r.json()),
-      fetch("/api/products").then((r) => r.json()),
-    ]).then(([c, p]) => { setCustomers(c); setProducts(p); });
-  }, []);
+    if (!user) return;
+    let cancelled = false;
+    loadSnapshot(user.id).then((r) => {
+      if (cancelled) return;
+      if (r) {
+        setSnapshot(r.snapshot);
+        setStale(r.stale);
+        setLoadError(false);
+      } else {
+        setLoadError(true);
+      }
+    });
+    return () => { cancelled = true; };
+    // Reload when connectivity returns so prices are fresh again.
+  }, [user?.id, online]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleCustomerSelect = async (customer: Customer) => {
+  const handleCustomerSelect = (customer: Customer) => {
     setSelectedCustomer(customer);
     setValue("customer_id", String(customer.id));
     setCustomerSearch(customer.name);
     setShowCustomerDropdown(false);
-
-    const prices = await fetch(`/api/customers/${customer.id}/prices`).then((r) => r.json());
-    setCustomerPrices(prices);
     setValue("items", [{ product_id: "", quantity: 1, unit_price: 0 }]);
   };
 
   const handleProductChange = (index: number, productId: string) => {
-    const price = customerPrices.find((cp) => String(cp.product_id) === productId)?.price
-      ?? products.find((p) => String(p.id) === productId)?.default_price ?? 0;
+    const price = snapshot && selectedCustomer
+      ? priceFor(snapshot, selectedCustomer.id, Number(productId))
+      : 0;
     setValue(`items.${index}.product_id`, productId);
     setValue(`items.${index}.unit_price`, price);
   };
 
+  const q = customerSearch.trim().toLowerCase();
   const filteredCustomers = customers.filter((c) =>
-    c.name.toLowerCase().includes(customerSearch.toLowerCase()) ||
-    c.location.toLowerCase().includes(customerSearch.toLowerCase())
+    c.name.toLowerCase().includes(q) || (c.location ?? "").toLowerCase().includes(q)
   );
 
   const grossTotal = watchedItems.reduce((sum, item) => sum + (item.quantity || 0) * (item.unit_price || 0), 0);
@@ -108,32 +121,80 @@ export default function NewRequestPage() {
     : 0;
   const total = grossTotal + efdCharge;
 
+  const resetForm = () => {
+    reset({
+      customer_id: "",
+      request_date: localToday,
+      truck_number: "",
+      driver_name: "",
+      route: "",
+      items: [{ product_id: "", quantity: 1, unit_price: 0 }],
+    });
+    setSelectedCustomer(null);
+    setCustomerSearch("");
+    clientRef.current = newClientRef();
+  };
+
   const onSubmit = async (data: FormData) => {
     setSubmitting(true);
+    const payload = {
+      client_ref: clientRef.current,
+      customer_id: parseInt(data.customer_id),
+      request_date: data.request_date,
+      truck_number: data.truck_number,
+      driver_name: data.driver_name,
+      route: data.route,
+      items: data.items.map((i) => ({
+        product_id: parseInt(i.product_id),
+        quantity: i.quantity,
+        unit_price: i.unit_price,
+      })),
+    };
+
     try {
-      const res = await fetch("/api/requests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customer_id: parseInt(data.customer_id),
-          request_date: data.request_date,
-          truck_number: data.truck_number,
-          driver_name: data.driver_name,
-          route: data.route,
-          items: data.items.map((i) => ({
-            product_id: parseInt(i.product_id),
-            quantity: i.quantity,
-            unit_price: i.unit_price,
-          })),
-        }),
-      });
+      let res: Response | null = null;
+      try {
+        // A weak connection can hang instead of failing; give up after 20s and
+        // queue it. Safe: the server de-duplicates on client_ref.
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 20_000);
+        res = await fetch("/api/requests", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: ctrl.signal,
+        }).finally(() => clearTimeout(timer));
+      } catch {
+        res = null; // network failure or timeout
+      }
+
+      if (res === null) {
+        // No connection: keep the request on this device and send it later.
+        // The same client_ref is reused, so it can never be created twice.
+        const saved = user && await enqueueRequest(user.id, payload, {
+          customer_name: selectedCustomer?.name ?? "Customer",
+          cartons: totalCartons,
+          total,
+        });
+        if (saved) {
+          toast.success("Saved on this device. It will be sent automatically when you're back online.", { duration: 6000 });
+          resetForm();
+          // Scroll to the top so the "waiting to send" notice is visible.
+          document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          toast.error("No connection, and this device couldn't save the request. Please try again when online.");
+        }
+        return;
+      }
 
       if (res.ok) {
         const { id } = await res.json();
         toast.success("Request created successfully");
+        clientRef.current = newClientRef();
         router.push(`/requests/${id}`);
       } else {
-        toast.error("Failed to create request");
+        const err = await res.json().catch(() => null);
+        toast.error(err?.error || "Failed to create request");
       }
     } finally {
       setSubmitting(false);
@@ -145,6 +206,20 @@ export default function NewRequestPage() {
       <div>
         <h1 className="text-2xl font-bold">New Sales Request</h1>
         <p className="text-sm text-muted-foreground">Create a new delivery request</p>
+        {stale && snapshot && (
+          <p className="mt-1 text-xs text-amber-700">
+            Using prices saved on this device
+            {" "}({new Date(snapshot.generated_at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}).
+            They&apos;re checked again when you reconnect.
+          </p>
+        )}
+        {loadError && !snapshot && (
+          <p className="mt-1 text-xs text-destructive">
+            {online
+              ? "Couldn't load customers and products. Please refresh."
+              : "You're offline and this device has no saved customers yet. Open this page once while online."}
+          </p>
+        )}
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -182,15 +257,15 @@ export default function NewRequestPage() {
                       <div>
                         <p className="font-medium text-sm">{c.name}</p>
                         <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-                          <MapPin className="h-3 w-3" />{c.location}
+                          <MapPin className="h-3 w-3" />{c.location || "No location"}
                           {c.phone && <span>· {c.phone}</span>}
                         </p>
                       </div>
                       <div className="flex gap-1 shrink-0">
-                        {c.is_export && (
+                        {!!c.is_export && (
                           <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">Export</span>
                         )}
-                        {c.charges_efd && (
+                        {!!c.charges_efd && (
                           <span className="text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded">EFD</span>
                         )}
                       </div>
@@ -210,7 +285,7 @@ export default function NewRequestPage() {
                 <span className={`text-xs px-2 py-1 rounded-md ${selectedCustomer.is_export ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"}`}>
                   {selectedCustomer.is_export ? "Export (No VAT)" : "Local (18% VAT)"}
                 </span>
-                {selectedCustomer.charges_efd && (
+                {!!selectedCustomer.charges_efd && (
                   <span className="text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded-md">
                     EFD: TZS {selectedCustomer.efd_profit_per_carton}/carton
                   </span>
@@ -370,7 +445,7 @@ export default function NewRequestPage() {
                   <span className="font-medium">{formatCurrency(vatAmount)}</span>
                 </div>
               )}
-              {selectedCustomer?.charges_efd && (
+              {!!selectedCustomer?.charges_efd && (
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">
                     EFD Charge ({formatCurrency(selectedCustomer.efd_profit_per_carton)}/ctn × {totalCartons.toLocaleString()} ctns)

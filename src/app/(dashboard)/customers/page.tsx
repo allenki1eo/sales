@@ -159,7 +159,7 @@ export default function CustomersPage() {
                             <span className={`text-xs px-2 py-0.5 rounded-md ${c.is_export ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"}`}>
                               {c.is_export ? "Export" : "Local"}
                             </span>
-                            {c.charges_efd && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md">EFD</span>}
+                            {!!c.charges_efd && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md">EFD</span>}
                           </div>
                         </td>
                         <td className="px-4 py-3">
@@ -194,7 +194,7 @@ export default function CustomersPage() {
                         <span className={`text-xs px-2 py-0.5 rounded-md ${c.is_export ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"}`}>
                           {c.is_export ? "Export" : "Local"}
                         </span>
-                        {c.charges_efd && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md">EFD</span>}
+                        {!!c.charges_efd && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md">EFD</span>}
                       </div>
                     </div>
                     <div className="flex gap-2">
