@@ -11,7 +11,11 @@ export const SESSION_MAX_AGE_SECONDS = 8 * 60 * 60;
  * HTTPS deployments (NEXTAUTH_URL) use the `__Secure-` prefix; HTTP does not.
  */
 export function usesSecureSessionCookie(): boolean {
-  return Boolean(process.env.NEXTAUTH_URL?.startsWith("https://"));
+  const url = process.env.NEXTAUTH_URL;
+  if (url) return url.startsWith("https://");
+  // NEXTAUTH_URL missing on a Vercel deployment: those are always served over
+  // HTTPS, so the cookie must still be marked Secure.
+  return process.env.VERCEL === "1";
 }
 
 export function sessionTokenCookie(): {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import db from "@/lib/db";
+import { parsePagination, cleanText, parseNonNegative } from "@/lib/validation";
 import { sendImsEvent } from "@/lib/ims-webhook";
 
 export async function GET(req: NextRequest) {
@@ -10,10 +11,9 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const all    = searchParams.get("all") === "true";
-  const page   = parseInt(searchParams.get("page")  || "1");
-  const limit  = parseInt(searchParams.get("limit") || "10");
+  const { page, limit } = parsePagination(searchParams);
   const search = searchParams.get("search") || "";
-  const offset = (page - 1) * limit;
+    const offset = (page - 1) * limit;
 
   if (all) {
     const result = await db.execute(
@@ -48,17 +48,25 @@ export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const body = await req.json();
-  const { name, location, phone, is_export, charges_efd, efd_profit_per_carton } = body;
+  const body = await req.json().catch(() => null);
+  const name = cleanText(body?.name, 150);
+  const location = cleanText(body?.location, 150);
+  const phone = cleanText(body?.phone, 40);
+  const is_export = body?.is_export;
+  const charges_efd = body?.charges_efd;
+  const efd_profit_per_carton = parseNonNegative(body?.efd_profit_per_carton ?? 0, 10_000_000);
 
   if (!name || !location) {
     return NextResponse.json({ error: "Name and location are required" }, { status: 400 });
+  }
+  if (efd_profit_per_carton === null) {
+    return NextResponse.json({ error: "EFD amount per carton must be zero or more" }, { status: 400 });
   }
 
   const result = await db.execute({
     sql: `INSERT INTO customers (name, location, phone, is_export, charges_efd, efd_profit_per_carton)
           VALUES (?, ?, ?, ?, ?, ?)`,
-    args: [name, location, phone || "", is_export ? 1 : 0, charges_efd ? 1 : 0, efd_profit_per_carton || 0],
+    args: [name, location, phone, is_export ? 1 : 0, charges_efd ? 1 : 0, efd_profit_per_carton],
   });
 
   const id = Number(result.lastInsertRowid);

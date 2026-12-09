@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import db from "@/lib/db";
+import { parsePagination, cleanText, isIsoDate, roundMoney, MAX_PAYMENT_AMOUNT } from "@/lib/validation";
 import { ensureFinanceTables } from "@/lib/finance-schema";
 
 export async function GET(req: NextRequest) {
@@ -12,13 +13,12 @@ export async function GET(req: NextRequest) {
     await ensureFinanceTables();
 
     const { searchParams } = new URL(req.url);
-    const page       = parseInt(searchParams.get("page")  || "1");
-    const limit      = parseInt(searchParams.get("limit") || "10");
+    const { page, limit } = parsePagination(searchParams);
     const search     = searchParams.get("search") || "";
     const customerId = searchParams.get("customer_id") || "";
     const from       = searchParams.get("from") || "";
     const to         = searchParams.get("to")   || "";
-    const offset     = (page - 1) * limit;
+    const offset = (page - 1) * limit;
 
     let where = "WHERE 1=1";
     const args: (string | number)[] = [];
@@ -86,21 +86,27 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { customer_id, amount, payment_date, method, reference, notes } = body;
 
-    if (!customer_id || !(Number(amount) > 0)) {
+    const customerId = Number(customer_id);
+    const payAmount = roundMoney(Number(amount));
+    if (!Number.isInteger(customerId) || customerId <= 0 || !(payAmount > 0) || payAmount > MAX_PAYMENT_AMOUNT) {
       return NextResponse.json({ error: "Customer and a positive amount are required" }, { status: 400 });
+    }
+    const customer = await db.execute({ sql: "SELECT id FROM customers WHERE id = ?", args: [customerId] });
+    if (!customer.rows.length) {
+      return NextResponse.json({ error: "Customer not found" }, { status: 400 });
     }
 
     const validMethods = ["cash", "bank", "mobile_money", "cheque", "other"];
     const payMethod = validMethods.includes(method) ? method : "cash";
 
-    const date = payment_date && /^\d{4}-\d{2}-\d{2}$/.test(payment_date)
+    const date = isIsoDate(payment_date)
       ? payment_date
       : new Date().toISOString().slice(0, 10);
 
     const result = await db.execute({
       sql: `INSERT INTO payments (customer_id, user_id, amount, payment_date, method, reference, notes)
             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      args: [customer_id, parseInt(session.user.id), Number(amount), date, payMethod, reference || null, notes || null],
+      args: [customerId, parseInt(session.user.id), payAmount, date, payMethod, cleanText(reference, 100) || null, cleanText(notes, 500) || null],
     });
 
     return NextResponse.json({ id: Number(result.lastInsertRowid) }, { status: 201 });

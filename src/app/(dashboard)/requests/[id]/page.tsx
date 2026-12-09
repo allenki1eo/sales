@@ -524,7 +524,7 @@ export default function ViewRequestPage() {
           {totalWeight > 0 && (
             <>
               <div style={{ textAlign: "center", fontSize: "9pt", fontWeight: "bold", marginBottom: "4px", textTransform: "uppercase", border: "1px solid #000", padding: "3px" }}>
-                Cartons' Total Weight (KGS)
+                Cartons&apos; Total Weight (KGS)
               </div>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "9pt", marginBottom: "14px" }}>
                 <thead>

@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 
 export async function GET() {
+  // Admin diagnostic: it makes a signed outbound call to IMS, so it is not public.
+  const session = await getServerSession(authOptions);
+  if (!session || session.user.role !== "admin") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   const baseUrl = process.env.IMS_BASE_URL;
   const secret = process.env.SALES_WEBHOOK_SECRET;
 
@@ -35,7 +43,7 @@ export async function GET() {
     );
   } catch (err: any) {
     return NextResponse.json(
-      { ok: false, reason: err?.message ?? "unreachable" },
+      { ok: false, reason: "unreachable" },
       { status: 502 }
     );
   }

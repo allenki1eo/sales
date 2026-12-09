@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -34,6 +35,8 @@ type FormData = z.infer<typeof schema>;
 export default function EditRequestPage() {
   const params = useParams();
   const router = useRouter();
+  const { data: session } = useSession();
+  const canManageStatus = session?.user?.role === "admin" || session?.user?.role === "accountant";
   const [products, setProducts] = useState<Product[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -87,7 +90,8 @@ export default function EditRequestPage() {
         toast.success("Request updated");
         router.push(`/requests/${params.id}`);
       } else {
-        toast.error("Update failed");
+        const err = await res.json().catch(() => null);
+        toast.error(err?.error || "Update failed");
       }
     } finally {
       setSubmitting(false);
@@ -131,18 +135,20 @@ export default function EditRequestPage() {
               <Label>Route</Label>
               <Input {...register("route")} />
             </div>
-            <div className="space-y-1.5">
-              <Label>Status</Label>
-              <Select onValueChange={(v) => setValue("status", v)} defaultValue={watch("status")}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="approved">Approved</SelectItem>
-                  <SelectItem value="dispatched">Dispatched</SelectItem>
-                  <SelectItem value="rejected">Rejected</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            {canManageStatus && (
+              <div className="space-y-1.5">
+                <Label>Status</Label>
+                <Select onValueChange={(v) => setValue("status", v)} defaultValue={watch("status")}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pending">Pending</SelectItem>
+                    <SelectItem value="approved">Approved</SelectItem>
+                    <SelectItem value="dispatched">Dispatched</SelectItem>
+                    <SelectItem value="rejected">Rejected</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </CardContent>
         </Card>
 
