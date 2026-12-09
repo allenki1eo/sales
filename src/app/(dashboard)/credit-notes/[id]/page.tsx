@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -43,12 +44,6 @@ interface CreditNote {
   approved_by_name: string | null;
   items: CreditNoteItem[];
 }
-
-const STATUS_STYLES: Record<string, string> = {
-  pending:  "bg-amber-100 text-amber-700",
-  approved: "bg-emerald-100 text-emerald-700",
-  rejected: "bg-red-100 text-red-700",
-};
 
 export default function CreditNoteDetailPage() {
   const params = useParams();
@@ -132,9 +127,7 @@ export default function CreditNoteDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <span className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[note.status]}`}>
-              {note.status.charAt(0).toUpperCase() + note.status.slice(1)}
-            </span>
+            <StatusBadge status={note.status} size="md" />
             <Button variant="outline" size="sm" onClick={() => window.print()}>
               <Printer className="h-4 w-4" /> Print
             </Button>
@@ -160,7 +153,7 @@ export default function CreditNoteDetailPage() {
             {note.request_id && (
               <div>
                 <p className="text-muted-foreground text-xs">Related order</p>
-                <Link href={`/requests/${note.request_id}`} className="font-medium text-indigo-600 hover:underline">
+                <Link href={`/requests/${note.request_id}`} className="font-medium text-primary hover:underline">
                   Request #{note.request_id}
                 </Link>
               </div>

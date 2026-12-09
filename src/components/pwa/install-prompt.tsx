@@ -90,8 +90,8 @@ export function InstallPrompt() {
   if (hidden || (!deferred && !iosHint)) return null;
 
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-indigo-200 bg-white px-4 py-3 text-sm shadow-sm">
-      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
+    <div className="flex items-start gap-3 rounded-xl border border-primary/20 bg-card px-4 py-3 text-sm shadow-sm">
+      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
         <Download className="h-4 w-4" />
       </div>
       <div className="min-w-0 flex-1">
@@ -105,12 +105,12 @@ export function InstallPrompt() {
           </p>
         )}
         {deferred && (
-          <Button size="sm" className="mt-2 h-8" onClick={install}>
+          <Button size="sm" className="mt-2 h-10 sm:h-8" onClick={install}>
             Install
           </Button>
         )}
       </div>
-      <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={dismiss} aria-label="Dismiss">
+      <Button variant="ghost" size="icon" className="h-10 w-10 shrink-0" onClick={dismiss} aria-label="Dismiss">
         <X className="h-4 w-4" />
       </Button>
     </div>

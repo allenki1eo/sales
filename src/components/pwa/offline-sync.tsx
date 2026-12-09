@@ -86,7 +86,7 @@ export function OfflineSync() {
   return (
     <div className="space-y-2" role="status" aria-live="polite">
       {!online && (
-        <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
           <CloudOff className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
             <span className="font-medium">You&apos;re offline.</span> You can still create new sales requests; they&apos;re
@@ -96,7 +96,7 @@ export function OfflineSync() {
       )}
 
       {pending.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-primary">
           {busy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <RefreshCw className="h-4 w-4 shrink-0" />}
           <p className="min-w-0 flex-1">
             <span className="font-medium">
@@ -111,7 +111,7 @@ export function OfflineSync() {
                   : " — sending now."}
           </p>
           {online && !needsLogin && (
-            <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => void sync(true)}>
+            <Button size="sm" variant="outline" className="h-10 sm:h-8" disabled={busy} onClick={() => void sync(true)}>
               Send now
             </Button>
           )}
@@ -121,7 +121,7 @@ export function OfflineSync() {
       {failed.map((item) => (
         <div
           key={item.client_ref}
-          className="flex flex-wrap items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
+          className="flex flex-wrap items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <p className="min-w-0 flex-1">
@@ -132,7 +132,7 @@ export function OfflineSync() {
           <Button
             size="sm"
             variant="outline"
-            className="h-8"
+            className="h-10 sm:h-8"
             onClick={async () => {
               await queueDelete(item.client_ref);
               void refresh();

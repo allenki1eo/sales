@@ -1,5 +1,7 @@
 "use client";
 
+import { EmptyState } from "@/components/ui/empty-state";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -21,12 +23,6 @@ interface CreditNoteRow {
   user_name: string;
   total_amount: number;
 }
-
-const STATUS_STYLES: Record<string, string> = {
-  pending:  "bg-amber-100 text-amber-700",
-  approved: "bg-emerald-100 text-emerald-700",
-  rejected: "bg-red-100 text-red-700",
-};
 
 export default function CreditNotesPage() {
   const { data: session } = useSession();
@@ -114,9 +110,7 @@ export default function CreditNotesPage() {
               ))}
             </div>
           ) : rows.length === 0 ? (
-            <p className="text-center text-sm text-muted-foreground py-12">
-              No credit notes found
-            </p>
+            <EmptyState icon={FileMinus2} title="No credit notes found" description="Approved credit notes reduce the customer's balance." />
           ) : (
             <div className="divide-y">
               {rows.map((cn) => (
@@ -135,9 +129,7 @@ export default function CreditNotesPage() {
                       <p className="text-sm font-bold">{formatCurrency(Number(cn.total_amount))}</p>
                       <p className="text-xs text-muted-foreground">{formatDate(cn.credit_date)}</p>
                     </div>
-                    <span className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ${STATUS_STYLES[cn.status] || STATUS_STYLES.pending}`}>
-                      {cn.status.charAt(0).toUpperCase() + cn.status.slice(1)}
-                    </span>
+                    <StatusBadge status={cn.status} />
                     <ArrowRight className="h-4 w-4 text-muted-foreground" />
                   </div>
                 </Link>

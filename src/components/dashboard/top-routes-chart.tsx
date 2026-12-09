@@ -1,9 +1,10 @@
 "use client";
 
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-} from "recharts";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Route } from "lucide-react";
+import { ChartCard } from "@/components/charts/chart-card";
+import { axisTick, CHART_COLORS, compactCount, gridStroke, PeriodChip, TooltipCard } from "@/components/charts/chart-kit";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface RouteData {
   route: string;
@@ -12,74 +13,56 @@ interface RouteData {
   orders: number;
 }
 
-interface Props {
-  data: RouteData[];
-}
-
 function truncate(s: string, max = 14) {
   return s.length > max ? s.slice(0, max) + "…" : s;
 }
 
-export function TopRoutesChart({ data }: Props) {
+/** Cartons dispatched per route (top 8). */
+export function TopRoutesChart({ data }: { data: RouteData[] }) {
   const chartData = data.map((d) => ({
-    route:   truncate(d.route),
+    route: truncate(d.route),
     fullRoute: d.route,
     cartons: Number(d.cartons),
-    revenue: Number(d.revenue ?? 0),
-    orders:  Number(d.orders),
+    orders: Number(d.orders),
   }));
-
   return (
-    <Card className="h-full">
-      <CardHeader>
-        <CardTitle>Top Routes by Volume</CardTitle>
-        <CardDescription>Cartons dispatched per route (top 8)</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {chartData.length === 0 ? (
-          <div className="flex items-center justify-center h-48 text-sm text-muted-foreground">
-            No data available
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart
-              data={chartData}
-              layout="vertical"
-              margin={{ top: 0, right: 20, left: 0, bottom: 0 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-              <XAxis
-                type="number"
-                tick={{ fontSize: 11 }}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(v) => v >= 1000 ? `${(v / 1000).toFixed(0)}K` : v}
-              />
-              <YAxis
-                type="category"
-                dataKey="route"
-                tick={{ fontSize: 11 }}
-                tickLine={false}
-                axisLine={false}
-                width={88}
-              />
+    <ChartCard title="Top routes by volume" description="Cartons dispatched per route (top 8)" actions={<PeriodChip>All time</PeriodChip>}>
+      {chartData.length === 0 ? (
+        <EmptyState icon={Route} title="No data available" className="py-8" />
+      ) : (
+        <div style={{ height: Math.max(220, chartData.length * 38 + 24) }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData} layout="vertical" margin={{ top: 0, right: 16, left: 0, bottom: 0 }} barCategoryGap="22%">
+              <defs>
+                <linearGradient id="routeBar" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor={CHART_COLORS.primary} stopOpacity={0.55} />
+                  <stop offset="100%" stopColor={CHART_COLORS.primary} stopOpacity={1} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke={gridStroke} strokeDasharray="4 4" horizontal={false} />
+              <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} tick={axisTick} tickFormatter={compactCount} />
+              <YAxis type="category" dataKey="route" tickLine={false} axisLine={false} tick={{ ...axisTick, fontSize: 12 }} width={96} />
               <Tooltip
-                cursor={{ fill: "#f8fafc" }}
-                formatter={(value: number, _name: string, props: any) => [
-                  `${Number(value).toLocaleString()} cartons`,
-                  props.payload.fullRoute,
-                ]}
-                contentStyle={{
-                  borderRadius: "8px",
-                  border: "1px solid #e2e8f0",
-                  boxShadow: "0 4px 6px -1px rgba(0,0,0,0.1)",
+                cursor={{ fill: "hsl(var(--muted))", opacity: 0.5 }}
+                content={({ active, payload }) => {
+                  if (!active || !payload?.length) return null;
+                  const p = payload[0].payload as (typeof chartData)[number];
+                  return (
+                    <TooltipCard
+                      title={p.fullRoute}
+                      rows={[
+                        { label: "Cartons", value: p.cartons.toLocaleString(), color: CHART_COLORS.primary },
+                        { label: "Orders", value: p.orders.toLocaleString() },
+                      ]}
+                    />
+                  );
                 }}
               />
-              <Bar dataKey="cartons" fill="#6366f1" radius={[0, 4, 4, 0]} maxBarSize={22} />
+              <Bar dataKey="cartons" fill="url(#routeBar)" radius={[3, 8, 8, 3]} maxBarSize={22} />
             </BarChart>
           </ResponsiveContainer>
-        )}
-      </CardContent>
-    </Card>
+        </div>
+      )}
+    </ChartCard>
   );
 }

@@ -1,26 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import {
-  Clock,
-  CheckCircle2,
-  Users,
-  Package,
-  Calendar,
-  FilePlus,
-  Trophy,
-  ShoppingCart,
-} from "lucide-react";
+import { Clock, CheckCircle2, Users, Package, Trophy, CalendarDays, Boxes, TrendingUp } from "lucide-react";
 import { StatCard } from "@/components/dashboard/stat-card";
+import { MiniStat } from "@/components/dashboard/mini-stat";
+import { PeriodChip } from "@/components/charts/chart-kit";
 import { VolumeChart } from "@/components/dashboard/volume-chart";
 import { VolumeBreakdownChart } from "@/components/dashboard/volume-breakdown-chart";
 import { TopRoutesChart } from "@/components/dashboard/top-routes-chart";
+import { RankedList } from "@/components/dashboard/ranked-list";
 import { RecentRequests, RecentRequest } from "@/components/dashboard/recent-requests";
+import { DashboardHeader } from "@/components/dashboard/dashboard-header";
+import { DashboardSkeleton } from "@/components/dashboard/admin-dashboard";
 import { generateMonthOptions } from "@/components/dashboard/dashboard-utils";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 
 interface TeamDashboardData {
@@ -40,9 +35,11 @@ interface TeamDashboardData {
   topRoutes: Array<{ route: string; cartons: number; orders: number }>;
 }
 
+/** Operations dashboard for non-admins: counts and cartons only, no money. */
 export function TeamDashboard() {
   const [data, setData] = useState<TeamDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
   const months = generateMonthOptions();
   const [selectedMonth, setSelectedMonth] = useState(months[0].value);
 
@@ -60,178 +57,94 @@ export function TeamDashboard() {
         setLoading(false);
       })
       .catch(() => { setData(null); setLoading(false); });
-  }, [selectedMonth]);
+  }, [selectedMonth, reload]);
 
-  if (loading) {
+  if (loading) return <DashboardSkeleton />;
+
+  if (!data) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-28 rounded-xl bg-muted" />
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-40 rounded-xl bg-muted" />
-          ))}
-        </div>
-      </div>
+      <Card>
+        <EmptyState
+          icon={TrendingUp}
+          title="Couldn't load the dashboard"
+          description="Check your connection and try again."
+          action={<Button onClick={() => setReload((n) => n + 1)}>Try again</Button>}
+        />
+      </Card>
     );
   }
 
-  if (!data) return null;
-
   const { stats } = data;
+  const monthLabel = months.find((m) => m.value === selectedMonth)?.label;
+  const year = selectedMonth.slice(0, 4);
+  const maxP = Math.max(1, ...data.topProducts.map((p) => Number(p.total_cartons)));
+  const maxC = Math.max(1, ...data.topCustomers.map((c) => Number(c.total_orders)));
 
   return (
-    <div className="space-y-6">
-      {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">East African Spirit (T) Ltd</p>
+    <div className="space-y-5 sm:space-y-6">
+      <DashboardHeader months={months} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} />
+
+      <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <StatCard title="Pending approvals" value={stats.pending_requests.toLocaleString()} subtitle="Awaiting approval" icon={Clock} tone="amber" href="/requests?status=pending" />
+        <StatCard title="Approved requests" value={stats.approved_requests.toLocaleString()} subtitle="Ready to dispatch" icon={CheckCircle2} tone="emerald" href="/requests?status=approved" />
+        <StatCard title="Monthly cartons" value={stats.monthly_cartons.toLocaleString()} subtitle={monthLabel} icon={CalendarDays} tone="brand" />
+        <StatCard title={`${year} cartons`} value={stats.yearly_cartons.toLocaleString()} subtitle="Cartons sold this year" icon={Boxes} tone="gold" />
+      </section>
+
+      <section aria-label="More figures" className="grid grid-cols-2 gap-3 sm:gap-4">
+        <MiniStat label="Total customers" icon={Users} value={stats.total_customers.toLocaleString()} />
+        <MiniStat label="Products" icon={Package} value={stats.total_products.toLocaleString()} />
+      </section>
+
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-12">
+        <div className="lg:col-span-8">
+          <VolumeChart data={data.trend} />
         </div>
-        <div className="flex items-center gap-3">
-          <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-            <SelectTrigger className="w-44">
-              <Calendar className="h-4 w-4 mr-2 text-muted-foreground" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {months.map((m) => (
-                <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button asChild>
-            <Link href="/requests/new">
-              <FilePlus className="h-4 w-4" />
-              New Request
-            </Link>
-          </Button>
+        <div className="lg:col-span-4">
+          <VolumeBreakdownChart data={data.exportVsLocal} />
         </div>
       </div>
 
-      {/* Operational stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard
-          title="Pending Requests"
-          value={stats.pending_requests}
-          icon={Clock}
-          color="amber"
-          subtitle="Awaiting approval"
-        />
-        <StatCard
-          title="Approved Requests"
-          value={stats.approved_requests}
-          icon={CheckCircle2}
-          color="emerald"
-          subtitle="Ready to dispatch"
-        />
-        <StatCard
-          title="Total Customers"
-          value={stats.total_customers}
-          icon={Users}
-          color="indigo"
-        />
-        <StatCard
-          title="Products"
-          value={stats.total_products}
-          icon={Package}
-          color="purple"
-        />
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <TopRoutesChart data={data.topRoutes} />
+        </div>
+        <div className="lg:col-span-5">
+          <RankedList
+            title="Top products"
+            description="By cartons sold (approved/dispatched)"
+            icon={Trophy}
+            actions={<PeriodChip>All time</PeriodChip>}
+            rows={data.topProducts.map((p) => ({
+              key: p.product_id,
+              label: p.product_name,
+              value: `${Number(p.total_cartons).toLocaleString()} cartons`,
+              share: Number(p.total_cartons) / maxP,
+            }))}
+          />
+        </div>
       </div>
 
-      {/* Volume stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-        <StatCard
-          title="Monthly Cartons"
-          value={stats.monthly_cartons.toLocaleString()}
-          icon={ShoppingCart}
-          color="blue"
-          subtitle={months.find((m) => m.value === selectedMonth)?.label}
-        />
-        <StatCard
-          title={`${selectedMonth.slice(0, 4)} Cartons`}
-          value={stats.yearly_cartons.toLocaleString()}
-          icon={ShoppingCart}
-          color="emerald"
-          subtitle="Cartons sold this year"
-        />
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-12">
+        <div className="lg:col-span-5">
+          <RankedList
+            title="Top customers"
+            description="By orders (approved/dispatched)"
+            icon={Users}
+            actions={<PeriodChip>All time</PeriodChip>}
+            rows={data.topCustomers.map((c) => ({
+              key: c.customer_id,
+              label: c.customer_name,
+              value: `${Number(c.total_orders).toLocaleString()} orders`,
+              detail: `${Number(c.total_cartons).toLocaleString()} cartons`,
+              share: Number(c.total_orders) / maxC,
+            }))}
+          />
+        </div>
+        <div className="lg:col-span-7">
+          <RecentRequests requests={data.recentRequests} />
+        </div>
       </div>
-
-      {/* Volume Trend (full width) */}
-      <VolumeChart data={data.trend} />
-
-      {/* Market breakdown + Top routes */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <VolumeBreakdownChart data={data.exportVsLocal} />
-        <TopRoutesChart data={data.topRoutes} />
-      </div>
-
-      {/* Top Products + Top Customers */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        {/* Top Products */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <Trophy className="h-4 w-4 text-amber-500" />
-              Top Products
-            </CardTitle>
-            <CardDescription>By cartons sold (approved/dispatched)</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {data.topProducts.map((p, i) => (
-              <div key={p.product_id} className="flex items-center gap-3">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-bold shrink-0">
-                  {i + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium truncate">{p.product_name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {p.total_cartons.toLocaleString()} cartons
-                  </p>
-                </div>
-              </div>
-            ))}
-            {!data.topProducts.length && (
-              <p className="text-sm text-muted-foreground">No data available</p>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Top Customers */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <Users className="h-4 w-4 text-indigo-500" />
-              Top Customers
-            </CardTitle>
-            <CardDescription>By orders (approved/dispatched)</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {data.topCustomers.map((c, i) => (
-              <div key={c.customer_id} className="flex items-center gap-3">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-bold shrink-0">
-                  {i + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium truncate">{c.customer_name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {c.total_orders} orders · {c.total_cartons.toLocaleString()} cartons
-                  </p>
-                </div>
-              </div>
-            ))}
-            {!data.topCustomers.length && (
-              <p className="text-sm text-muted-foreground">No data available</p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Recent Requests */}
-      <RecentRequests requests={data.recentRequests} />
     </div>
   );
 }

@@ -2,12 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useForm, useFieldArray } from "react-hook-form";
+import { useForm, useFieldArray, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
-  Plus, Trash2, Loader2, Search, ChevronDown,
-  TruckIcon, User, MapPin, Package, CalendarIcon,
+  Plus, Trash2, Loader2, TruckIcon, User, MapPin, Package, CalendarIcon, AlertTriangle, CloudOff, Info,
 } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -15,9 +14,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Money } from "@/components/ui/money";
+import { PageHeader } from "@/components/ui/page-header";
+import { CustomerCombobox } from "@/components/requests/customer-combobox";
+import { QuantityStepper } from "@/components/requests/quantity-stepper";
 import { cn, formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
 import { loadSnapshot, priceFor, type SalesSnapshot, type SnapshotCustomer } from "@/lib/offline-snapshot";
@@ -26,20 +29,45 @@ import { useAppUser, useOnline } from "@/lib/use-app-user";
 
 type Customer = SnapshotCustomer;
 
+const MAX_QTY = 1_000_000;
+
 const schema = z.object({
-  customer_id: z.string().min(1, "Customer is required"),
-  request_date: z.string().min(1, "Request date is required"),
-  truck_number: z.string().min(1, "Truck number is required"),
-  driver_name: z.string().min(1, "Driver name is required"),
-  route: z.string().min(1, "Route is required"),
+  customer_id: z.string().min(1, "Choose a customer"),
+  request_date: z.string().min(1, "Pick the request date"),
+  truck_number: z.string().trim().min(1, "Enter the truck number"),
+  driver_name: z.string().trim().min(1, "Enter the driver's name"),
+  route: z.string().trim().min(1, "Enter the route"),
   items: z.array(z.object({
-    product_id: z.string().min(1, "Product is required"),
-    quantity: z.number().min(1, "Quantity must be at least 1"),
-    unit_price: z.number().min(0, "Price must be positive"),
-  })).min(1, "At least one product is required"),
+    product_id: z.string().min(1, "Choose a product"),
+    quantity: z.number({ invalid_type_error: "Enter the number of cartons" })
+      .int("Cartons must be a whole number")
+      .min(1, "At least 1 carton")
+      .max(MAX_QTY, "That's more cartons than allowed"),
+    unit_price: z.number({ invalid_type_error: "Enter a price" }).min(0, "Price can't be negative"),
+  })).min(1, "Add at least one product"),
 });
 
 type FormData = z.infer<typeof schema>;
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="flex items-center gap-1.5 text-sm text-destructive">
+      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      {message}
+    </p>
+  );
+}
+
+function SectionTitle({ step, icon: Icon, children }: { step: number; icon: typeof User; children: React.ReactNode }) {
+  return (
+    <CardTitle className="flex items-center gap-2.5 text-base">
+      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{step}</span>
+      <Icon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+      {children}
+    </CardTitle>
+  );
+}
 
 export default function NewRequestPage() {
   const router = useRouter();
@@ -49,16 +77,15 @@ export default function NewRequestPage() {
   const [stale, setStale] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const clientRef = useRef(newClientRef());
+  const customerInputRef = useRef<HTMLInputElement>(null);
   const customers = snapshot?.customers ?? [];
   const products = snapshot?.products ?? [];
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  const [customerSearch, setCustomerSearch] = useState("");
-  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const today = new Date();
   const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const { register, control, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<FormData>({
+  const { register, control, handleSubmit, watch, setValue, reset, formState: { errors, isSubmitted } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       request_date: localToday,
@@ -91,10 +118,10 @@ export default function NewRequestPage() {
   }, [user?.id, online]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleCustomerSelect = (customer: Customer) => {
+    if (selectedCustomer?.id === customer.id) return;
     setSelectedCustomer(customer);
-    setValue("customer_id", String(customer.id));
-    setCustomerSearch(customer.name);
-    setShowCustomerDropdown(false);
+    setValue("customer_id", String(customer.id), { shouldValidate: isSubmitted });
+    // Prices depend on the customer, so start the product list again.
     setValue("items", [{ product_id: "", quantity: 1, unit_price: 0 }]);
   };
 
@@ -102,14 +129,12 @@ export default function NewRequestPage() {
     const price = snapshot && selectedCustomer
       ? priceFor(snapshot, selectedCustomer.id, Number(productId))
       : 0;
-    setValue(`items.${index}.product_id`, productId);
-    setValue(`items.${index}.unit_price`, price);
+    setValue(`items.${index}.product_id`, productId, { shouldValidate: isSubmitted });
+    setValue(`items.${index}.unit_price`, price, { shouldValidate: isSubmitted });
   };
 
-  const q = customerSearch.trim().toLowerCase();
-  const filteredCustomers = customers.filter((c) =>
-    c.name.toLowerCase().includes(q) || (c.location ?? "").toLowerCase().includes(q)
-  );
+  const setQuantity = (index: number, q: number) =>
+    setValue(`items.${index}.quantity`, q, { shouldValidate: isSubmitted, shouldDirty: true });
 
   const grossTotal = watchedItems.reduce((sum, item) => sum + (item.quantity || 0) * (item.unit_price || 0), 0);
   const isExport = selectedCustomer?.is_export;
@@ -120,6 +145,7 @@ export default function NewRequestPage() {
     ? totalCartons * (selectedCustomer.efd_profit_per_carton || 0)
     : 0;
   const total = grossTotal + efdCharge;
+  const lineCount = watchedItems.filter((i) => i.product_id).length;
 
   const resetForm = () => {
     reset({
@@ -131,8 +157,15 @@ export default function NewRequestPage() {
       items: [{ product_id: "", quantity: 1, unit_price: 0 }],
     });
     setSelectedCustomer(null);
-    setCustomerSearch("");
     clientRef.current = newClientRef();
+  };
+
+  const onInvalid = (errs: FieldErrors<FormData>) => {
+    const count =
+      ["customer_id", "request_date", "truck_number", "driver_name", "route"].filter((k) => k in errs).length +
+      (Array.isArray(errs.items) ? errs.items.filter(Boolean).length : errs.items ? 1 : 0);
+    toast.error(count > 1 ? `Please fix ${count} highlighted fields` : "Please fix the highlighted field");
+    if (errs.customer_id) customerInputRef.current?.focus();
   };
 
   const onSubmit = async (data: FormData) => {
@@ -201,93 +234,73 @@ export default function NewRequestPage() {
     }
   };
 
+  const loading = !snapshot && !loadError;
+
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">New Sales Request</h1>
-        <p className="text-sm text-muted-foreground">Create a new delivery request</p>
-        {stale && snapshot && (
-          <p className="mt-1 text-xs text-amber-700">
+    <div className="mx-auto max-w-3xl space-y-5">
+      <PageHeader title="New sales request" description="Customer, delivery details and products. Totals update as you go." />
+
+      {stale && snapshot && (
+        <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
+          <CloudOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>
             Using prices saved on this device
             {" "}({new Date(snapshot.generated_at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}).
             They&apos;re checked again when you reconnect.
           </p>
-        )}
-        {loadError && !snapshot && (
-          <p className="mt-1 text-xs text-destructive">
+        </div>
+      )}
+      {loadError && !snapshot && (
+        <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>
             {online
               ? "Couldn't load customers and products. Please refresh."
               : "You're offline and this device has no saved customers yet. Open this page once while online."}
           </p>
-        )}
-      </div>
+        </div>
+      )}
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        {/* Customer Selection */}
+      <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-5" noValidate>
+        {/* 1. Customer */}
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <User className="h-4 w-4 text-indigo-600" />
-              Customer
-            </CardTitle>
+          <CardHeader className="pb-3">
+            <SectionTitle step={1} icon={User}>Customer</SectionTitle>
           </CardHeader>
-          <CardContent>
-            <div className="relative">
-              <Label>Select Customer</Label>
-              <div className="relative mt-1.5">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search customer by name or location..."
-                  className="pl-9 pr-9"
-                  value={customerSearch}
-                  onChange={(e) => { setCustomerSearch(e.target.value); setShowCustomerDropdown(true); }}
-                  onFocus={() => setShowCustomerDropdown(true)}
-                />
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              </div>
-              {showCustomerDropdown && filteredCustomers.length > 0 && (
-                <div className="absolute z-20 mt-1 w-full rounded-lg border bg-popover shadow-lg max-h-64 overflow-y-auto">
-                  {filteredCustomers.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      className="w-full flex items-center justify-between px-4 py-3 hover:bg-muted/60 text-left transition-colors"
-                      onClick={() => handleCustomerSelect(c)}
-                    >
-                      <div>
-                        <p className="font-medium text-sm">{c.name}</p>
-                        <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-                          <MapPin className="h-3 w-3" />{c.location || "No location"}
-                          {c.phone && <span>· {c.phone}</span>}
-                        </p>
-                      </div>
-                      <div className="flex gap-1 shrink-0">
-                        {!!c.is_export && (
-                          <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">Export</span>
-                        )}
-                        {!!c.charges_efd && (
-                          <span className="text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded">EFD</span>
-                        )}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-              <input type="hidden" {...register("customer_id")} />
-              {errors.customer_id && <p className="text-xs text-destructive mt-1">{errors.customer_id.message}</p>}
-            </div>
+          <CardContent className="space-y-3">
+            {loading ? (
+              <Skeleton className="h-12 w-full" />
+            ) : (
+              <CustomerCombobox
+                customers={customers}
+                value={selectedCustomer}
+                onSelect={handleCustomerSelect}
+                invalid={!!errors.customer_id}
+                errorId="customer-error"
+                inputRef={customerInputRef}
+              />
+            )}
+            <input type="hidden" {...register("customer_id")} />
+            <FieldError id="customer-error" message={errors.customer_id?.message} />
 
             {selectedCustomer && (
-              <div className="mt-3 flex gap-2 flex-wrap">
-                <span className="text-xs bg-muted px-2 py-1 rounded-md flex items-center gap-1">
-                  <MapPin className="h-3 w-3" />{selectedCustomer.location}
-                </span>
-                <span className={`text-xs px-2 py-1 rounded-md ${selectedCustomer.is_export ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"}`}>
-                  {selectedCustomer.is_export ? "Export (No VAT)" : "Local (18% VAT)"}
+              <div className="flex flex-wrap gap-2 text-xs">
+                {selectedCustomer.location && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1">
+                    <MapPin className="h-3 w-3" aria-hidden="true" />{selectedCustomer.location}
+                  </span>
+                )}
+                <span className={cn(
+                  "rounded-full px-2.5 py-1 font-medium",
+                  selectedCustomer.is_export
+                    ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                    : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                )}>
+                  {selectedCustomer.is_export ? "Export · no VAT" : "Local · 18% VAT"}
                 </span>
                 {!!selectedCustomer.charges_efd && (
-                  <span className="text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded-md">
-                    EFD: TZS {selectedCustomer.efd_profit_per_carton}/carton
+                  <span className="rounded-full bg-amber-500/10 px-2.5 py-1 font-medium text-amber-700 dark:text-amber-300">
+                    EFD {formatCurrency(selectedCustomer.efd_profit_per_carton)} / carton
                   </span>
                 )}
               </div>
@@ -295,25 +308,25 @@ export default function NewRequestPage() {
           </CardContent>
         </Card>
 
-        {/* Delivery Details */}
+        {/* 2. Delivery */}
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <TruckIcon className="h-4 w-4 text-indigo-600" />
-              Delivery Details
-            </CardTitle>
+          <CardHeader className="pb-3">
+            <SectionTitle step={2} icon={TruckIcon}>Delivery details</SectionTitle>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Request Date</Label>
+              <Label htmlFor="request_date_btn">Request date</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
+                    id="request_date_btn"
+                    type="button"
                     variant="outline"
+                    aria-invalid={!!errors.request_date || undefined}
                     className={cn("w-full justify-start text-left font-normal", !watchedDate && "text-muted-foreground")}
                   >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {watchedDate ? format(new Date(watchedDate + "T00:00:00"), "dd MMM yyyy") : "Pick a date"}
+                    <CalendarIcon className="h-4 w-4" aria-hidden="true" />
+                    {watchedDate ? format(new Date(watchedDate + "T00:00:00"), "EEE, dd MMM yyyy") : "Pick a date"}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -325,154 +338,238 @@ export default function NewRequestPage() {
                       const yyyy = d.getFullYear();
                       const mm = String(d.getMonth() + 1).padStart(2, "0");
                       const dd = String(d.getDate()).padStart(2, "0");
-                      setValue("request_date", `${yyyy}-${mm}-${dd}`);
+                      setValue("request_date", `${yyyy}-${mm}-${dd}`, { shouldValidate: isSubmitted });
                     }}
                     initialFocus
                   />
                 </PopoverContent>
               </Popover>
-              {errors.request_date && <p className="text-xs text-destructive">{errors.request_date.message}</p>}
+              <FieldError id="request_date-error" message={errors.request_date?.message} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="truck_number">Truck Number</Label>
-              <Input id="truck_number" placeholder="e.g. T123ABC" {...register("truck_number")} />
-              {errors.truck_number && <p className="text-xs text-destructive">{errors.truck_number.message}</p>}
+              <Label htmlFor="truck_number">Truck number</Label>
+              <Input
+                id="truck_number"
+                placeholder="e.g. T123 ABC"
+                autoCapitalize="characters"
+                autoComplete="off"
+                aria-invalid={!!errors.truck_number || undefined}
+                aria-describedby={errors.truck_number ? "truck_number-error" : undefined}
+                {...register("truck_number")}
+              />
+              <FieldError id="truck_number-error" message={errors.truck_number?.message} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="driver_name">Driver Name</Label>
-              <Input id="driver_name" placeholder="Driver's full name" {...register("driver_name")} />
-              {errors.driver_name && <p className="text-xs text-destructive">{errors.driver_name.message}</p>}
+              <Label htmlFor="driver_name">Driver name</Label>
+              <Input
+                id="driver_name"
+                placeholder="Driver's full name"
+                autoCapitalize="words"
+                autoComplete="off"
+                aria-invalid={!!errors.driver_name || undefined}
+                aria-describedby={errors.driver_name ? "driver_name-error" : undefined}
+                {...register("driver_name")}
+              />
+              <FieldError id="driver_name-error" message={errors.driver_name?.message} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="route">Route</Label>
-              <Input id="route" placeholder="e.g. Dar es Salaam" {...register("route")} />
-              {errors.route && <p className="text-xs text-destructive">{errors.route.message}</p>}
+              <Input
+                id="route"
+                placeholder="e.g. Shinyanga – Mwanza"
+                autoComplete="off"
+                aria-invalid={!!errors.route || undefined}
+                aria-describedby={errors.route ? "route-error" : undefined}
+                {...register("route")}
+              />
+              <FieldError id="route-error" message={errors.route?.message} />
             </div>
           </CardContent>
         </Card>
 
-        {/* Products */}
+        {/* 3. Products */}
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base flex items-center gap-2">
-              <Package className="h-4 w-4 text-indigo-600" />
-              Products
-            </CardTitle>
+          <CardHeader className="pb-3">
+            <SectionTitle step={3} icon={Package}>Products</SectionTitle>
+            {!selectedCustomer && (
+              <p className="flex items-center gap-1.5 pt-1 text-xs text-muted-foreground">
+                <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                Choose a customer first so the right prices fill in.
+              </p>
+            )}
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <ul className="space-y-3">
+              {fields.map((field, index) => {
+                const item = watchedItems[index];
+                const itemErr = errors.items?.[index];
+                const lineTotal = (item?.quantity || 0) * (item?.unit_price || 0);
+                const qtyReg = register(`items.${index}.quantity`, { valueAsNumber: true });
+                return (
+                  <li key={field.id} className="rounded-xl border bg-muted/30 p-3 sm:p-4">
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <Label className="sr-only" htmlFor={`product-${index}`}>Product {index + 1}</Label>
+                        <Select
+                          onValueChange={(v) => handleProductChange(index, v)}
+                          value={item?.product_id || ""}
+                        >
+                          <SelectTrigger
+                            id={`product-${index}`}
+                            aria-invalid={!!itemErr?.product_id || undefined}
+                            className={cn("bg-background font-medium", itemErr?.product_id && "border-destructive")}
+                          >
+                            <SelectValue placeholder="Choose a product" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {products.map((p) => (
+                              <SelectItem
+                                key={p.id}
+                                value={String(p.id)}
+                                className="min-h-[44px]"
+                              >
+                                {p.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FieldError id={`product-${index}-error`} message={itemErr?.product_id?.message} />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        onClick={() => remove(index)}
+                        disabled={fields.length === 1}
+                        aria-label={`Remove product ${index + 1}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-end gap-3">
+                      <div className="space-y-1.5">
+                        <span className="block text-xs font-medium text-muted-foreground">Cartons</span>
+                        <QuantityStepper
+                          label={`Cartons for product ${index + 1}`}
+                          value={item?.quantity ?? 0}
+                          onChange={(q) => setQuantity(index, q)}
+                          max={MAX_QTY}
+                          invalid={!!itemErr?.quantity}
+                          inputProps={qtyReg}
+                        />
+                      </div>
+                      <div className="min-w-0 space-y-1.5">
+                        <Label htmlFor={`price-${index}`} className="block truncate text-xs font-medium text-muted-foreground">
+                          Unit price<span className="hidden sm:inline"> {isExport ? "(no VAT)" : "(incl. VAT)"}</span>
+                        </Label>
+                        <div className="relative">
+                          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">TSh</span>
+                          <Input
+                            id={`price-${index}`}
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="0.01"
+                            placeholder="0"
+                            aria-invalid={!!itemErr?.unit_price || undefined}
+                            className="tabular bg-background pl-11"
+                            {...register(`items.${index}.unit_price`, { valueAsNumber: true })}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-dashed pt-2.5 text-sm">
+                      <span className="tabular text-muted-foreground">
+                        {(item?.quantity || 0).toLocaleString()} × {formatCurrency(item?.unit_price || 0)}
+                      </span>
+                      <Money value={lineTotal} className="text-base font-semibold" />
+                    </div>
+                    <div className="mt-1 space-y-1">
+                      <FieldError id={`qty-${index}-error`} message={itemErr?.quantity?.message} />
+                      <FieldError id={`price-${index}-error`} message={itemErr?.unit_price?.message} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            {errors.items?.root && <FieldError id="items-error" message={errors.items.root.message} />}
+            {typeof errors.items?.message === "string" && <FieldError id="items-error2" message={errors.items.message} />}
+
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              className="w-full border-dashed"
               onClick={() => append({ product_id: "", quantity: 1, unit_price: 0 })}
             >
-              <Plus className="h-4 w-4 mr-1" />
-              Add Product
+              <Plus className="h-4 w-4" />
+              Add another product
             </Button>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {fields.map((field, index) => (
-              <div key={field.id} className="flex gap-3 items-start">
-                <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="space-y-1 sm:col-span-1">
-                    <Label className="text-xs">Product</Label>
-                    <Select
-                      onValueChange={(v) => handleProductChange(index, v)}
-                      value={watchedItems[index]?.product_id || ""}
-                    >
-                      <SelectTrigger className="text-sm">
-                        <SelectValue placeholder="Select product" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {products.map((p) => (
-                          <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {errors.items?.[index]?.product_id && (
-                      <p className="text-xs text-destructive">{errors.items[index]?.product_id?.message}</p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Quantity (cartons)</Label>
-                    <Input
-                      type="number"
-                      min="1"
-                      placeholder="0"
-                      {...register(`items.${index}.quantity`, { valueAsNumber: true })}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Unit Price (TZS, excl. VAT)</Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                      {...register(`items.${index}.unit_price`, { valueAsNumber: true })}
-                    />
-                  </div>
-                </div>
-                <div className="pt-6 shrink-0">
-                  <div className="text-sm font-medium text-right mb-1">
-                    {formatCurrency((watchedItems[index]?.quantity || 0) * (watchedItems[index]?.unit_price || 0))}
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-destructive hover:text-destructive"
-                    onClick={() => remove(index)}
-                    disabled={fields.length === 1}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-            {errors.items?.root && (
-              <p className="text-xs text-destructive">{errors.items.root.message}</p>
-            )}
-
-            {/* Totals */}
-            <Separator />
-            <div className="space-y-1 ml-auto max-w-xs">
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Subtotal (excl. VAT)</span>
-                <span className="font-medium">{formatCurrency(subtotal)}</span>
-              </div>
-              {!isExport && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">VAT (18%)</span>
-                  <span className="font-medium">{formatCurrency(vatAmount)}</span>
-                </div>
-              )}
-              {!!selectedCustomer?.charges_efd && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">
-                    EFD Charge ({formatCurrency(selectedCustomer.efd_profit_per_carton)}/ctn × {totalCartons.toLocaleString()} ctns)
-                  </span>
-                  <span className="font-medium">{formatCurrency(efdCharge)}</span>
-                </div>
-              )}
-              <Separator />
-              <div className="flex justify-between font-bold">
-                <span>Total {isExport ? "" : "(Incl. VAT)"}</span>
-                <span className="text-indigo-600">{formatCurrency(total)}</span>
-              </div>
-            </div>
           </CardContent>
         </Card>
 
-        <div className="flex justify-end gap-3">
-          <Button type="button" variant="outline" onClick={() => router.back()}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={submitting}>
-            {submitting ? (
-              <><Loader2 className="h-4 w-4 animate-spin mr-2" />Creating...</>
-            ) : (
-              "Create Request"
-            )}
-          </Button>
+        {/* Summary */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Summary</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Cartons</dt>
+                <dd className="tabular font-medium">{totalCartons.toLocaleString()}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Subtotal {isExport ? "" : "(excl. VAT)"}</dt>
+                <dd className="tabular font-medium">{formatCurrency(subtotal)}</dd>
+              </div>
+              {!isExport && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">VAT (18%)</dt>
+                  <dd className="tabular font-medium">{formatCurrency(vatAmount)}</dd>
+                </div>
+              )}
+              {!!selectedCustomer?.charges_efd && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">
+                    EFD charge <span className="text-xs">({formatCurrency(selectedCustomer.efd_profit_per_carton)} × {totalCartons.toLocaleString()} ctn)</span>
+                  </dt>
+                  <dd className="tabular font-medium">{formatCurrency(efdCharge)}</dd>
+                </div>
+              )}
+              <div className="flex justify-between gap-4 border-t pt-3 text-base font-semibold">
+                <dt>Total {isExport ? "" : "(incl. VAT)"}</dt>
+                <dd className="tabular text-primary">{formatCurrency(total)}</dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+
+        {/* Sticky total + submit: sits above the phone tab bar, pinned to the bottom on desktop */}
+        {/* Sticky offsets are measured from main's padded content box, hence the negative values. */}
+        <div className="sticky bottom-[-1rem] z-20 lg:bottom-[-1.5rem]">
+          <div className="flex items-center gap-3 rounded-2xl border bg-card/95 p-3 pl-4 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/85">
+            <div className="min-w-0 flex-1" aria-live="polite">
+              <p className="text-xs text-muted-foreground">
+                Total{isExport ? "" : " incl. VAT"} · {totalCartons.toLocaleString()} ctn
+                <span className="hidden sm:inline">{lineCount ? ` · ${lineCount} product${lineCount > 1 ? "s" : ""}` : ""}</span>
+              </p>
+              <Money value={total} className="text-xl font-semibold sm:text-2xl" />
+            </div>
+            <Button type="button" variant="ghost" className="hidden sm:inline-flex" onClick={() => router.back()}>
+              Cancel
+            </Button>
+            <Button type="submit" size="lg" disabled={submitting || loading} className="shrink-0 px-5">
+              {submitting ? (
+                <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Saving…</>
+              ) : online ? (
+                "Create request"
+              ) : (
+                <><CloudOff className="h-4 w-4" aria-hidden="true" />Save offline</>
+              )}
+            </Button>
+          </div>
         </div>
       </form>
     </div>

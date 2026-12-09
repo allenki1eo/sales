@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -61,9 +62,9 @@ interface Statement {
 
 const TYPE_STYLES: Record<string, string> = {
   opening_balance: "bg-slate-100 text-slate-700",
-  invoice:     "bg-indigo-100 text-indigo-700",
+  invoice:     "bg-primary/10 text-primary",
   credit_note: "bg-rose-100 text-rose-700",
-  payment:     "bg-emerald-100 text-emerald-700",
+  payment:     "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
 };
 
 const TYPE_LABELS: Record<string, string> = {
@@ -71,12 +72,6 @@ const TYPE_LABELS: Record<string, string> = {
   invoice:     "Invoice",
   credit_note: "Credit Note",
   payment:     "Payment",
-};
-
-const ALLOC_STATUS_STYLES: Record<string, string> = {
-  paid:    "bg-emerald-100 text-emerald-700",
-  partial: "bg-amber-100 text-amber-700",
-  unpaid:  "bg-red-100 text-red-700",
 };
 
 const ALLOC_STATUS_LABELS: Record<string, string> = {
@@ -143,7 +138,7 @@ export default function CustomerStatementPage() {
             </Button>
             <div>
               <h1 className="text-2xl font-bold flex items-center gap-2">
-                <FileText className="h-6 w-6 text-indigo-500" />
+                <FileText className="h-6 w-6 text-primary" />
                 Statement of Account
               </h1>
               {statement && (
@@ -189,13 +184,13 @@ export default function CustomerStatementPage() {
               </CardContent></Card>
               <Card><CardContent className="p-4">
                 <p className="text-xs text-muted-foreground">Invoiced (Debits)</p>
-                <p className="text-lg font-bold text-indigo-600">{formatCurrency(statement.total_debits)}</p>
+                <p className="text-lg font-bold text-primary">{formatCurrency(statement.total_debits)}</p>
               </CardContent></Card>
               <Card><CardContent className="p-4">
                 <p className="text-xs text-muted-foreground">Paid &amp; Credited</p>
                 <p className="text-lg font-bold text-emerald-600">{formatCurrency(statement.total_credits)}</p>
               </CardContent></Card>
-              <Card className="border-l-4 border-l-indigo-500"><CardContent className="p-4">
+              <Card className="border-l-4 border-l-primary"><CardContent className="p-4">
                 <p className="text-xs text-muted-foreground">Closing Balance {statement.closing_balance > 0 ? "(Owed)" : ""}</p>
                 <p className={`text-lg font-bold ${statement.closing_balance > 0 ? "text-red-600" : "text-emerald-600"}`}>
                   {formatCurrency(statement.closing_balance)}
@@ -232,7 +227,7 @@ export default function CustomerStatementPage() {
                             {TYPE_LABELS[l.type]}
                           </span>
                           {l.link ? (
-                            <Link href={l.link} className="text-indigo-600 hover:underline">{l.ref}</Link>
+                            <Link href={l.link} className="text-primary hover:underline">{l.ref}</Link>
                           ) : l.ref}
                         </td>
                         <td className="p-3">{l.description}</td>
@@ -308,15 +303,13 @@ export default function CustomerStatementPage() {
                           <div className="min-w-0">
                             <p className="text-sm font-medium">
                               {l.type === "invoice" && l.id ? (
-                                <Link href={`/requests/${l.id}`} className="text-indigo-600 hover:underline">{l.ref}</Link>
+                                <Link href={`/requests/${l.id}`} className="text-primary hover:underline">{l.ref}</Link>
                               ) : l.ref}
                               <span className="text-muted-foreground font-normal"> · {formatDate(l.date)}</span>
                             </p>
                             <p className="text-xs text-muted-foreground truncate">{l.description}</p>
                           </div>
-                          <span className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium shrink-0 ${ALLOC_STATUS_STYLES[l.status]}`}>
-                            {ALLOC_STATUS_LABELS[l.status]}
-                          </span>
+                          <StatusBadge status={l.status} label={ALLOC_STATUS_LABELS[l.status]} />
                         </div>
                         <div className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden">
                           <div

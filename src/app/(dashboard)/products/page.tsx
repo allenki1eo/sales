@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/components/ui/empty-state";
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useForm } from "react-hook-form";
@@ -112,10 +113,7 @@ export default function ProductsPage() {
               {[...Array(4)].map((_, i) => <div key={i} className="h-16 rounded-lg bg-muted animate-pulse" />)}
             </div>
           ) : products.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
-              <Package className="h-10 w-10 mb-3 opacity-30" />
-              <p className="font-medium">No products yet</p>
-            </div>
+            <EmptyState icon={Package} title="No products yet" description="Products added by an admin or accountant show up here." />
           ) : (
             <>
               {/* Desktop table */}
@@ -134,7 +132,7 @@ export default function ProductsPage() {
                       <tr key={p.id} className="border-b hover:bg-muted/30 transition-colors">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
-                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600 shrink-0">
+                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
                               <Package className="h-4 w-4" />
                             </div>
                             <span className="font-medium">{p.name}</span>
@@ -158,7 +156,7 @@ export default function ProductsPage() {
                 {products.map((p) => (
                   <div key={p.id} className="flex items-center justify-between p-4">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 text-indigo-600">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
                         <Package className="h-5 w-5" />
                       </div>
                       <div>

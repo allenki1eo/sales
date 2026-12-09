@@ -6,11 +6,16 @@ import { useSession } from "next-auth/react";
 import Link from "next/link";
 import {
   ArrowLeft, Printer, CheckCircle, Pencil, Truck,
-  User, MapPin, Calendar, Package, Receipt, Download,
+  User, MapPin, Calendar, Package, Receipt, Download, Loader2, Check, AlertTriangle, Route, UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Money } from "@/components/ui/money";
+import { cn } from "@/lib/utils";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -23,13 +28,6 @@ interface RequestDetail {
   items: Array<{ product_name: string; quantity: number; unit_price: number; total_price: number; carton_weight: number }>;
   signatures: Array<{ signature_type: string; user_name: string; signed_at: string }>;
 }
-
-const statusColors: Record<string, string> = {
-  pending:    "text-amber-700 bg-amber-50 border-amber-200",
-  approved:   "text-emerald-700 bg-emerald-50 border-emerald-200",
-  dispatched: "text-blue-700 bg-blue-50 border-blue-200",
-  rejected:   "text-red-700 bg-red-50 border-red-200",
-};
 
 const sigTypeLabel: Record<string, string> = {
   prepared_by:   "Prepared By",
@@ -157,22 +155,33 @@ export default function ViewRequestPage() {
 
   if (error) {
     return (
-      <div className="max-w-4xl mx-auto space-y-6">
-        <Button variant="ghost" size="icon" onClick={() => router.back()}>
-          <ArrowLeft className="h-4 w-4" />
+      <div className="mx-auto max-w-4xl space-y-4">
+        <Button variant="ghost" onClick={() => router.back()} className="-ml-2">
+          <ArrowLeft className="h-4 w-4" />Back
         </Button>
-        <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-6 text-center">
-          <p className="text-sm font-medium text-destructive">Error loading request</p>
-          <p className="text-xs text-muted-foreground mt-1">{error}</p>
-        </div>
+        <Card>
+          <EmptyState
+            icon={AlertTriangle}
+            title="Couldn't load this request"
+            description={error}
+            action={<Button variant="outline" onClick={() => window.location.reload()}>Try again</Button>}
+          />
+        </Card>
       </div>
     );
   }
 
   if (!request) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      <div className="mx-auto max-w-4xl space-y-4" role="status" aria-label="Loading request">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-28 w-full rounded-xl" />
+        <div className="grid gap-4 md:grid-cols-2">
+          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton className="h-40 rounded-xl" />
+        </div>
+        <Skeleton className="h-56 w-full rounded-xl" />
+        <span className="sr-only">Loading…</span>
       </div>
     );
   }
@@ -204,63 +213,106 @@ export default function ViewRequestPage() {
   return (
     <>
       {/* ── SCREEN VIEW ── */}
-      <div className="max-w-4xl mx-auto space-y-6 no-print">
-        {/* Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={() => router.back()}>
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-            <div>
-              <h1 className="text-xl font-bold">Request #{request.id}</h1>
-              <span className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-medium capitalize ${statusColors[request.status] || ""}`}>
-                {request.status}
-              </span>
+      <div className="mx-auto max-w-4xl space-y-4 no-print sm:space-y-5">
+        {/* Title */}
+        <div className="flex items-start gap-2">
+          <Button variant="ghost" size="icon" className="-ml-2 shrink-0" onClick={() => router.back()} aria-label="Back">
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-semibold tracking-tight">Request #{request.id}</h1>
+              <StatusBadge status={request.status} size="md" />
             </div>
+            <p className="mt-0.5 truncate text-sm text-muted-foreground">
+              {request.customer_name} · {displayDate}
+            </p>
           </div>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => window.print()}>
-              <Printer className="h-4 w-4 mr-1" />Print
+        </div>
+
+        {/* Actions */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {canApprove && (
+            <Button
+              onClick={handleApprove}
+              disabled={approving}
+              className="bg-emerald-600 text-white hover:bg-emerald-700 sm:order-last sm:ml-auto"
+              size="lg"
+            >
+              {approving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+              {approving ? "Approving…" : "Approve request"}
             </Button>
-            <Button variant="outline" size="sm" onClick={handleDownloadPdf} disabled={downloading}>
-              <Download className="h-4 w-4 mr-1" />
-              {downloading ? "Generating…" : "Download PDF"}
+          )}
+          <div className={cn("grid gap-2", session?.user?.role === "admin" ? "grid-cols-3" : "grid-cols-2", "sm:flex")}>
+            <Button variant="outline" onClick={() => window.print()}>
+              <Printer className="h-4 w-4" />Print
+            </Button>
+            <Button variant="outline" onClick={handleDownloadPdf} disabled={downloading}>
+              {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {downloading ? "Working…" : "PDF"}
             </Button>
             {session?.user?.role === "admin" && (
-              <Button variant="outline" size="sm" asChild>
+              <Button variant="outline" asChild>
                 <Link href={`/requests/${request.id}/edit`}>
-                  <Pencil className="h-4 w-4 mr-1" />Edit
+                  <Pencil className="h-4 w-4" />Edit
                 </Link>
-              </Button>
-            )}
-            {canApprove && (
-              <Button size="sm" onClick={handleApprove} disabled={approving}>
-                <CheckCircle className="h-4 w-4 mr-1" />
-                {approving ? "Approving..." : "Approve"}
               </Button>
             )}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Total hero */}
+        <Card className="overflow-hidden">
+          <div className="flex flex-wrap items-end justify-between gap-4 bg-gradient-to-br from-primary/[0.07] to-gold/[0.08] p-5">
+            <div>
+              <p className="text-sm text-muted-foreground">Grand total {isExport ? "" : "(incl. VAT)"}</p>
+              <Money value={grandTotal} className="text-3xl font-semibold tracking-tight" />
+            </div>
+            <dl className="flex gap-6 text-sm">
+              <div>
+                <dt className="text-muted-foreground">Cartons</dt>
+                <dd className="tabular font-semibold">{totalCartons.toLocaleString()}</dd>
+              </div>
+              {totalWeight > 0 && (
+                <div>
+                  <dt className="text-muted-foreground">Weight</dt>
+                  <dd className="tabular font-semibold">{totalWeight.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg</dd>
+                </div>
+              )}
+              <div>
+                <dt className="text-muted-foreground">Products</dt>
+                <dd className="tabular font-semibold">{request.items.length}</dd>
+              </div>
+            </dl>
+          </div>
+        </Card>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {/* Customer */}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
                 <User className="h-4 w-4" />Customer
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-1">
-              <p className="font-bold text-lg">{request.customer_name}</p>
-              <p className="text-sm text-muted-foreground flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5" />{request.customer_location}
-              </p>
-              <div className="flex gap-2 mt-2">
-                <span className={`text-xs px-2 py-0.5 rounded-md ${request.is_export ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"}`}>
-                  {request.is_export ? "Export (No VAT)" : "Local (18% VAT)"}
+            <CardContent className="space-y-2">
+              <p className="text-lg font-semibold leading-tight">{request.customer_name}</p>
+              {request.customer_location && (
+                <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5" />{request.customer_location}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2 pt-1">
+                <span className={cn(
+                  "rounded-full px-2.5 py-0.5 text-xs font-medium",
+                  request.is_export
+                    ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                    : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                )}>
+                  {request.is_export ? "Export · no VAT" : "Local · 18% VAT"}
                 </span>
                 {!!request.charges_efd && (
-                  <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md">EFD Charges</span>
+                  <span className="rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">EFD charges</span>
                 )}
               </div>
             </CardContent>
@@ -269,27 +321,29 @@ export default function ViewRequestPage() {
           {/* Delivery */}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
                 <Truck className="h-4 w-4" />Delivery
               </CardTitle>
             </CardHeader>
-            <CardContent className="grid grid-cols-2 gap-3 text-sm">
-              <div>
-                <p className="text-muted-foreground">Truck</p>
-                <p className="font-medium font-mono">{request.truck_number}</p>
-              </div>
-              <div>
-                <p className="text-muted-foreground">Driver</p>
-                <p className="font-medium">{request.driver_name}</p>
-              </div>
-              <div>
-                <p className="text-muted-foreground">Route</p>
-                <p className="font-medium">{request.route}</p>
-              </div>
-              <div>
-                <p className="text-muted-foreground flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />Date</p>
-                <p className="font-medium">{displayDate}</p>
-              </div>
+            <CardContent>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                <div className="min-w-0">
+                  <dt className="flex items-center gap-1 text-muted-foreground"><Truck className="h-3.5 w-3.5" />Truck</dt>
+                  <dd className="break-words font-mono font-medium">{request.truck_number}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="flex items-center gap-1 text-muted-foreground"><UserRound className="h-3.5 w-3.5" />Driver</dt>
+                  <dd className="break-words font-medium">{request.driver_name}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="flex items-center gap-1 text-muted-foreground"><Route className="h-3.5 w-3.5" />Route</dt>
+                  <dd className="break-words font-medium">{request.route}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="flex items-center gap-1 text-muted-foreground"><Calendar className="h-3.5 w-3.5" />Date</dt>
+                  <dd className="font-medium">{displayDate}</dd>
+                </div>
+              </dl>
             </CardContent>
           </Card>
         </div>
@@ -297,92 +351,123 @@ export default function ViewRequestPage() {
         {/* Items */}
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
               <Package className="h-4 w-4" />Products
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-muted/30">
-                    <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">#</th>
-                    <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">Product</th>
-                    <th className="px-4 py-2.5 text-right font-medium text-muted-foreground">Qty</th>
-                    <th className="px-4 py-2.5 text-right font-medium text-muted-foreground">Unit Price</th>
-                    <th className="px-4 py-2.5 text-right font-medium text-muted-foreground">Total</th>
+            {/* Phone: stacked lines */}
+            <ul className="divide-y border-y md:hidden">
+              {request.items.map((item, i) => (
+                <li key={i} className="flex items-start justify-between gap-3 px-5 py-3">
+                  <div className="min-w-0">
+                    <p className="font-medium">{item.product_name}</p>
+                    <p className="tabular text-xs text-muted-foreground">
+                      {item.quantity.toLocaleString()} ctn × {formatCurrency(item.unit_price)}
+                    </p>
+                  </div>
+                  <span className="tabular shrink-0 font-semibold">{formatCurrency(Number(item.total_price))}</span>
+                </li>
+              ))}
+            </ul>
+            {/* Desktop: table */}
+            <table className="hidden w-full text-sm md:table">
+              <thead>
+                <tr className="border-y bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
+                  <th scope="col" className="px-5 py-2.5 text-left font-medium">#</th>
+                  <th scope="col" className="px-5 py-2.5 text-left font-medium">Product</th>
+                  <th scope="col" className="px-5 py-2.5 text-right font-medium">Cartons</th>
+                  <th scope="col" className="px-5 py-2.5 text-right font-medium">Unit price</th>
+                  <th scope="col" className="px-5 py-2.5 text-right font-medium">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {request.items.map((item, i) => (
+                  <tr key={i}>
+                    <td className="px-5 py-3 text-muted-foreground">{i + 1}</td>
+                    <td className="px-5 py-3 font-medium">{item.product_name}</td>
+                    <td className="tabular px-5 py-3 text-right">{item.quantity.toLocaleString()}</td>
+                    <td className="tabular px-5 py-3 text-right">{formatCurrency(item.unit_price)}</td>
+                    <td className="tabular px-5 py-3 text-right font-medium">{formatCurrency(Number(item.total_price))}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {request.items.map((item, i) => (
-                    <tr key={i} className="border-b">
-                      <td className="px-4 py-2.5 text-muted-foreground">{i + 1}</td>
-                      <td className="px-4 py-2.5 font-medium">{item.product_name}</td>
-                      <td className="px-4 py-2.5 text-right">{item.quantity.toLocaleString()}</td>
-                      <td className="px-4 py-2.5 text-right">{formatCurrency(item.unit_price)}</td>
-                      <td className="px-4 py-2.5 text-right font-medium">{formatCurrency(Number(item.total_price))}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="p-4 border-t">
-              <div className="ml-auto max-w-xs space-y-1.5">
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Subtotal (excl. VAT)</span>
-                  <span>{formatCurrency(subtotal)}</span>
+                ))}
+              </tbody>
+            </table>
+            <div className="border-t p-5">
+              <dl className="ml-auto max-w-sm space-y-2 text-sm">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Subtotal {isExport ? "" : "(excl. VAT)"}</dt>
+                  <dd className="tabular">{formatCurrency(subtotal)}</dd>
                 </div>
                 {!request.is_export && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">VAT ({request.vat_percentage}%)</span>
-                    <span>{formatCurrency(vatAmount)}</span>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-muted-foreground">VAT ({request.vat_percentage}%)</dt>
+                    <dd className="tabular">{formatCurrency(vatAmount)}</dd>
                   </div>
                 )}
                 {!!request.charges_efd && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">
-                      EFD Charge ({formatCurrency(request.efd_profit_per_carton)}/ctn × {totalCartons.toLocaleString()} ctns)
-                    </span>
-                    <span>{formatCurrency(efdCharge)}</span>
-                  </div>
-                )}
-                {totalWeight > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Total Weight</span>
-                    <span>{totalWeight.toFixed(1)} kg</span>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-muted-foreground">
+                      EFD charge <span className="text-xs">({formatCurrency(request.efd_profit_per_carton)} × {totalCartons.toLocaleString()} ctn)</span>
+                    </dt>
+                    <dd className="tabular">{formatCurrency(efdCharge)}</dd>
                   </div>
                 )}
                 <Separator />
-                <div className="flex justify-between font-bold text-base">
-                  <span>Grand Total {isExport ? "" : "(Incl. VAT)"}</span>
-                  <span className="text-indigo-600">{formatCurrency(grandTotal)}</span>
+                <div className="flex justify-between gap-4 text-base font-semibold">
+                  <dt>Grand total {isExport ? "" : "(incl. VAT)"}</dt>
+                  <dd className="tabular text-primary">{formatCurrency(grandTotal)}</dd>
                 </div>
-              </div>
+              </dl>
             </div>
           </CardContent>
         </Card>
 
-        {/* Signatures */}
-        {request.signatures.length > 0 && (
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                <Receipt className="h-4 w-4" />Approval Chain
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                {request.signatures.map((sig) => (
-                  <div key={sig.signature_type} className="text-center border rounded-lg p-3">
-                    <p className="text-xs text-muted-foreground">{sigTypeLabel[sig.signature_type] || sig.signature_type}</p>
-                    <p className="font-medium text-sm mt-2">{sig.user_name}</p>
-                    <p className="text-xs text-muted-foreground mt-1">{formatDate(sig.signed_at)}</p>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
+        {/* Approval chain */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+              <Receipt className="h-4 w-4" />Approval chain
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ol className="grid gap-3 sm:grid-cols-4">
+              {ALL_SIG_TYPES.map((type) => {
+                const sig = sigMap[type];
+                return (
+                  <li
+                    key={type}
+                    className={cn(
+                      "flex items-center gap-3 rounded-xl border p-3 sm:flex-col sm:items-start sm:gap-2",
+                      sig ? "border-emerald-500/30 bg-emerald-500/[0.06]" : "border-dashed"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+                        sig ? "bg-emerald-600 text-white" : "bg-muted text-muted-foreground"
+                      )}
+                      aria-hidden="true"
+                    >
+                      {sig ? <Check className="h-4 w-4" /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">{sigTypeLabel[type]}</p>
+                      {sig ? (
+                        <>
+                          <p className="truncate text-sm font-medium">{sig.user_name}</p>
+                          <p className="text-xs text-muted-foreground">{formatDate(sig.signed_at)}</p>
+                        </>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">Not signed yet</p>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </CardContent>
+        </Card>
       </div>
 
             {/* ── PRINT / PDF DOCUMENT ── hidden on screen, shown when printing ── */}
