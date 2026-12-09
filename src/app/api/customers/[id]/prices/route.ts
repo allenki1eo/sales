@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import db from "@/lib/db";
+import { parseNonNegative } from "@/lib/validation";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -23,11 +24,12 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const body = await req.json();
-  const { product_id, price } = body;
+  const body = await req.json().catch(() => null);
+  const product_id = Number(body?.product_id);
+  const price = parseNonNegative(body?.price);
 
-  if (!product_id || price === undefined) {
-    return NextResponse.json({ error: "product_id and price are required" }, { status: 400 });
+  if (!Number.isInteger(product_id) || product_id <= 0 || price === null) {
+    return NextResponse.json({ error: "A valid product_id and price are required" }, { status: 400 });
   }
 
   const productResult = await db.execute({

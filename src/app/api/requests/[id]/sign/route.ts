@@ -16,6 +16,12 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
   const now = new Date().toISOString();
 
   try {
+    const current = await db.execute({ sql: "SELECT status FROM requests WHERE id = ?", args: [params.id] });
+    if (!current.rows.length) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (current.rows[0].status === "dispatched") {
+      return NextResponse.json({ error: "This request has already been dispatched" }, { status: 409 });
+    }
+
     await db.batch([
       {
         sql: `DELETE FROM request_signatures WHERE request_id = ? AND signature_type = 'approved_by'`,

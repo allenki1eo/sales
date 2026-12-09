@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import db from "@/lib/db";
+import { parsePagination } from "@/lib/validation";
 import { ensureFinanceTables, nextCreditNoteNumber } from "@/lib/finance-schema";
 
 export async function GET(req: NextRequest) {
@@ -12,12 +13,11 @@ export async function GET(req: NextRequest) {
     await ensureFinanceTables();
 
     const { searchParams } = new URL(req.url);
-    const page        = parseInt(searchParams.get("page")  || "1");
-    const limit       = parseInt(searchParams.get("limit") || "10");
+    const { page, limit } = parsePagination(searchParams);
     const search      = searchParams.get("search") || "";
     const status      = searchParams.get("status") || "";
     const customerId  = searchParams.get("customer_id") || "";
-    const offset      = (page - 1) * limit;
+    const offset = (page - 1) * limit;
 
     let where = "WHERE 1=1";
     const args: (string | number)[] = [];
@@ -102,13 +102,23 @@ export async function POST(req: NextRequest) {
       ? credit_date
       : new Date().toISOString().slice(0, 10);
 
-    const creditNoteNo = await nextCreditNoteNumber();
-
-    const insert = await db.execute({
-      sql: `INSERT INTO credit_notes (credit_note_no, customer_id, request_id, user_id, reason, credit_date, status)
-            VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
-      args: [creditNoteNo, customer_id, request_id || null, parseInt(session.user.id), reason, date],
-    });
+    // Two simultaneous requests can compute the same next number; the UNIQUE
+    // constraint catches it, so retry with a freshly computed number.
+    let creditNoteNo = "";
+    let insert: Awaited<ReturnType<typeof db.execute>> | null = null;
+    for (let attempt = 0; attempt < 5 && !insert; attempt++) {
+      creditNoteNo = await nextCreditNoteNumber();
+      try {
+        insert = await db.execute({
+          sql: `INSERT INTO credit_notes (credit_note_no, customer_id, request_id, user_id, reason, credit_date, status)
+                VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
+          args: [creditNoteNo, customer_id, request_id || null, parseInt(session.user.id), reason, date],
+        });
+      } catch (err: any) {
+        if (!/UNIQUE/i.test(String(err?.message))) throw err;
+      }
+    }
+    if (!insert) throw new Error("Could not allocate a credit note number");
 
     const creditNoteId = Number(insert.lastInsertRowid);
 

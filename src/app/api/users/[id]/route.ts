@@ -13,6 +13,11 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
     return NextResponse.json({ error: "Cannot delete yourself" }, { status: 400 });
   }
 
-  await db.execute({ sql: "DELETE FROM users WHERE id = ?", args: [params.id] });
+  try {
+    await db.execute({ sql: "DELETE FROM users WHERE id = ?", args: [params.id] });
+  } catch (err) {
+    console.error("[API /users/:id DELETE]", err);
+    return NextResponse.json({ error: "This user has recorded activity and cannot be deleted" }, { status: 409 });
+  }
   return NextResponse.json({ success: true });
 }

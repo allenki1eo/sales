@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import db from "@/lib/db";
 import { sendImsEvent } from "@/lib/ims-webhook";
 import { ensureFinanceTables } from "@/lib/finance-schema";
+import { cleanText, isIsoDate, parseNonNegative } from "@/lib/validation";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -25,20 +26,29 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const body = await req.json();
-  const { name, location, phone, is_export, charges_efd, efd_profit_per_carton,
-          opening_balance, opening_balance_date } = body;
+  const body = await req.json().catch(() => null);
+  const { opening_balance, opening_balance_date } = body ?? {};
+  const name = cleanText(body?.name, 150);
+  const location = cleanText(body?.location, 150);
+  const phone = cleanText(body?.phone, 40);
+  const efd = parseNonNegative(body?.efd_profit_per_carton ?? 0, 10_000_000);
 
-  await db.execute({
+  if (!name) return NextResponse.json({ error: "Name is required" }, { status: 400 });
+  if (efd === null) {
+    return NextResponse.json({ error: "EFD amount per carton must be zero or more" }, { status: 400 });
+  }
+
+  const updated = await db.execute({
     sql: `UPDATE customers SET name=?, location=?, phone=?, is_export=?, charges_efd=?, efd_profit_per_carton=?
           WHERE id = ?`,
-    args: [name, location, phone || "", is_export ? 1 : 0, charges_efd ? 1 : 0, efd_profit_per_carton || 0, params.id],
+    args: [name, location, phone, body?.is_export ? 1 : 0, body?.charges_efd ? 1 : 0, efd, params.id],
   });
+  if (!updated.rowsAffected) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   // Opening balance (pre-system debt) is money — only admins/accountants may set it
   if (opening_balance !== undefined && ["admin", "accountant"].includes(session.user.role)) {
     await ensureFinanceTables();
-    const date = opening_balance_date && /^\d{4}-\d{2}-\d{2}$/.test(opening_balance_date)
+    const date = isIsoDate(opening_balance_date)
       ? opening_balance_date
       : new Date().toISOString().slice(0, 10);
     await db.execute({
@@ -70,6 +80,11 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  await db.execute({ sql: "DELETE FROM customers WHERE id = ?", args: [params.id] });
+  try {
+    await db.execute({ sql: "DELETE FROM customers WHERE id = ?", args: [params.id] });
+  } catch (err) {
+    console.error("[API /customers/:id DELETE]", err);
+    return NextResponse.json({ error: "This customer has requests or payments and cannot be deleted" }, { status: 409 });
+  }
   return NextResponse.json({ success: true });
 }

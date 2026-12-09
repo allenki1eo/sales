@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import db from "@/lib/db";
+import { canManageStatus, cleanText, parseLineItems, REQUEST_STATUSES } from "@/lib/validation";
 import { sendOrderEvent, sendKpiUpdate } from "@/lib/ims-webhook";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
@@ -58,35 +59,81 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const body = await req.json();
+  const requestId = parseInt(params.id, 10);
+  if (!Number.isInteger(requestId) || requestId <= 0) {
+    return NextResponse.json({ error: "Invalid request id" }, { status: 400 });
+  }
+
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
   const { truck_number, driver_name, route, status, items } = body;
+
+  const existing = await db.execute({ sql: "SELECT status FROM requests WHERE id = ?", args: [requestId] });
+  if (!existing.rows.length) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const currentStatus = String(existing.rows[0].status);
+
+  // Approval workflow: only admins/accountants may change status, and
+  // sales officers may only edit requests that are still pending.
+  const privileged = canManageStatus(session.user.role);
+  if (status !== undefined) {
+    if (!(REQUEST_STATUSES as readonly string[]).includes(status)) {
+      return NextResponse.json({ error: "Invalid status" }, { status: 400 });
+    }
+    if (status !== currentStatus && !privileged) {
+      return NextResponse.json({ error: "Only admins and accountants can change a request's status" }, { status: 403 });
+    }
+  }
+  if (!privileged && currentStatus !== "pending") {
+    return NextResponse.json({ error: "Only pending requests can be edited" }, { status: 403 });
+  }
 
   const setClauses: string[] = [];
   const vals: (string | number | null)[] = [];
 
-  if (truck_number !== undefined) { setClauses.push("truck_no = ?"); vals.push(truck_number); }
-  if (driver_name  !== undefined) { setClauses.push("driver_name = ?");  vals.push(driver_name); }
-  if (route        !== undefined) { setClauses.push("route = ?");         vals.push(route); }
-  if (status       !== undefined) { setClauses.push("status = ?");        vals.push(status); }
+  if (truck_number !== undefined) { setClauses.push("truck_no = ?");     vals.push(cleanText(truck_number, 50) || null); }
+  if (driver_name  !== undefined) {
+    const v = cleanText(driver_name, 100);
+    if (!v) return NextResponse.json({ error: "Driver name cannot be empty" }, { status: 400 });
+    setClauses.push("driver_name = ?"); vals.push(v);
+  }
+  if (route !== undefined) {
+    const v = cleanText(route, 150);
+    if (!v) return NextResponse.json({ error: "Route cannot be empty" }, { status: 400 });
+    setClauses.push("route = ?"); vals.push(v);
+  }
+  if (status !== undefined) { setClauses.push("status = ?"); vals.push(status); }
 
-  const stmts: { sql: string; args: (string | number | null)[] }[] = [];
-
-  if (setClauses.length > 0) {
-    stmts.push({ sql: `UPDATE requests SET ${setClauses.join(", ")} WHERE id = ?`, args: [...vals, params.id] });
+  let cleanItems: ReturnType<typeof parseLineItems> | null = null;
+  if (items !== undefined) {
+    cleanItems = parseLineItems(items);
+    if (!cleanItems.ok) return NextResponse.json({ error: cleanItems.error }, { status: 400 });
   }
 
-  if (items) {
-    stmts.push({ sql: "DELETE FROM request_items WHERE request_id = ?", args: [params.id] });
-    for (const item of items as { product_id: number; quantity: number; unit_price: number }[]) {
-      stmts.push({
-        sql: `INSERT INTO request_items (request_id, product_id, quantity, unit_price, total_price)
-              VALUES (?, ?, ?, ?, ?)`,
-        args: [params.id, item.product_id, item.quantity, item.unit_price, item.quantity * item.unit_price],
-      });
+  try {
+    const stmts: { sql: string; args: (string | number | null)[] }[] = [];
+
+    if (setClauses.length > 0) {
+      stmts.push({ sql: `UPDATE requests SET ${setClauses.join(", ")} WHERE id = ?`, args: [...vals, requestId] });
     }
-  }
 
-  await db.batch(stmts, "write");
+    if (cleanItems && cleanItems.ok) {
+      stmts.push({ sql: "DELETE FROM request_items WHERE request_id = ?", args: [requestId] });
+      for (const item of cleanItems.items) {
+        stmts.push({
+          sql: `INSERT INTO request_items (request_id, product_id, quantity, unit_price, total_price)
+                VALUES (?, ?, ?, ?, ?)`,
+          args: [requestId, item.product_id, item.quantity, item.unit_price, item.total_price],
+        });
+      }
+    }
+
+    if (stmts.length) await db.batch(stmts, "write");
+  } catch (err) {
+    console.error("[API /requests/:id PUT]", err);
+    return NextResponse.json({ error: "Could not update the request" }, { status: 500 });
+  }
 
   const month = new Date().toISOString().slice(0, 7);
   if (status === "rejected") {

@@ -27,6 +27,7 @@ type ProductForm = z.infer<typeof productSchema>;
 
 export default function ProductsPage() {
   const { data: session } = useSession();
+  const canEdit = session?.user?.role === "admin" || session?.user?.role === "accountant";
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [showDialog, setShowDialog] = useState(false);
@@ -97,9 +98,11 @@ export default function ProductsPage() {
           <h1 className="text-2xl font-bold">Products</h1>
           <p className="text-sm text-muted-foreground">{products.length} products</p>
         </div>
-        <Button onClick={openAdd}>
-          <Plus className="h-4 w-4" />Add Product
-        </Button>
+        {canEdit && (
+          <Button onClick={openAdd}>
+            <Plus className="h-4 w-4" />Add Product
+          </Button>
+        )}
       </div>
 
       <Card>
@@ -140,9 +143,9 @@ export default function ProductsPage() {
                         <td className="px-4 py-3 text-right font-medium">{formatCurrency(p.default_price)}</td>
                         <td className="px-4 py-3 text-right text-muted-foreground">{p.carton_weight} kg</td>
                         <td className="px-4 py-3 text-right">
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(p)}>
+                          {canEdit && (<Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Edit product" onClick={() => openEdit(p)}>
                             <Pencil className="h-3.5 w-3.5" />
-                          </Button>
+                          </Button>)}
                         </td>
                       </tr>
                     ))}
@@ -163,9 +166,9 @@ export default function ProductsPage() {
                         <p className="text-xs text-muted-foreground">{formatCurrency(p.default_price)} · {p.carton_weight} kg/carton</p>
                       </div>
                     </div>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(p)}>
+                    {canEdit && (<Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Edit product" onClick={() => openEdit(p)}>
                       <Pencil className="h-3.5 w-3.5" />
-                    </Button>
+                    </Button>)}
                   </div>
                 ))}
               </div>
