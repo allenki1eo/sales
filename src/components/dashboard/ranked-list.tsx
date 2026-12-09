@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ChartCard } from "@/components/charts/chart-card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { cn } from "@/lib/utils";
 
 export interface RankedRow {
   key: string | number;
@@ -11,51 +12,60 @@ export interface RankedRow {
   share?: number;
 }
 
+const MEDALS = [
+  "bg-gold/20 text-[hsl(30_70%_30%)] dark:text-gold",
+  "bg-muted text-foreground/70",
+  "bg-primary/10 text-primary",
+];
+
 export function RankedList({
   title,
   description,
-  icon: Icon,
+  icon,
   rows,
+  actions,
+  className,
 }: {
   title: string;
   description?: string;
   icon: LucideIcon;
   rows: RankedRow[];
+  actions?: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <Card className="h-full">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
-          {title}
-        </CardTitle>
-        {description && <CardDescription>{description}</CardDescription>}
-      </CardHeader>
-      <CardContent>
-        {rows.length === 0 ? (
-          <EmptyState icon={Icon} title="Nothing yet" description="Data appears once requests are approved." className="py-6" />
-        ) : (
-          <ol className="space-y-3.5">
-            {rows.map((r, i) => (
-              <li key={r.key} className="space-y-1.5">
-                <div className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="flex min-w-0 items-baseline gap-2">
-                    <span className="tabular w-4 shrink-0 text-xs font-semibold text-muted-foreground">{i + 1}</span>
-                    <span className="truncate font-medium">{r.label}</span>
-                  </span>
-                  <span className="tabular shrink-0 text-sm font-medium">{r.value}</span>
+    <ChartCard title={title} description={description} actions={actions} className={className} bodyClassName="px-5 pb-5 pt-3">
+      {rows.length === 0 ? (
+        <EmptyState icon={icon} title="No data available" className="py-6" />
+      ) : (
+        <ol className="space-y-4">
+          {rows.map((r, i) => (
+            <li key={r.key} className="flex items-start gap-3">
+              <span
+                className={cn(
+                  "tabular mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                  MEDALS[i] ?? "bg-muted text-muted-foreground"
+                )}
+              >
+                {i + 1}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="truncate text-sm font-medium">{r.label}</span>
+                  <span className="tabular shrink-0 text-sm font-semibold">{r.value}</span>
                 </div>
-                <div className="ml-6 flex items-center gap-2">
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                    <div className="h-full rounded-full bg-primary/70" style={{ width: `${Math.max(4, Math.round((r.share ?? 0) * 100))}%` }} />
-                  </div>
-                  {r.detail && <span className="tabular shrink-0 text-xs text-muted-foreground">{r.detail}</span>}
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-primary/60 to-primary"
+                    style={{ width: `${Math.max(3, Math.round((r.share ?? 0) * 100))}%` }}
+                  />
                 </div>
-              </li>
-            ))}
-          </ol>
-        )}
-      </CardContent>
-    </Card>
+                {r.detail && <p className="tabular mt-1 text-xs text-muted-foreground">{r.detail}</p>}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </ChartCard>
   );
 }

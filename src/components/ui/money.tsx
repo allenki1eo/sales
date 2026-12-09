@@ -19,20 +19,34 @@ export function formatCompactAmount(v: number): string {
 export function Money({
   value,
   compact = false,
+  compactAbove,
   className,
   prefixClassName,
 }: {
   value: number;
   compact?: boolean;
+  /** Switch to the compact form (12.4B) once the amount reaches this size. */
+  compactAbove?: number;
   className?: string;
   prefixClassName?: string;
 }) {
   const n = Number(value) || 0;
+  if (compactAbove !== undefined && Math.abs(n) >= compactAbove) compact = true;
   const full = `TSh ${fmt.format(Math.round(n))}`;
   return (
     <span className={cn("tabular whitespace-nowrap", className)} title={compact ? full : undefined}>
       <span className={cn("mr-1 align-[0.1em] text-[0.6em] font-medium text-muted-foreground", prefixClassName)}>TSh</span>
       {compact ? formatCompactAmount(n) : fmt.format(Math.round(n))}
     </span>
+  );
+}
+
+/** Compact on phones, full figure from sm up. */
+export function ResponsiveMoney({ value, className }: { value: number; className?: string }) {
+  return (
+    <>
+      <Money value={value} compact className={cn("sm:hidden", className)} />
+      <Money value={value} className={cn("hidden sm:inline", className)} />
+    </>
   );
 }

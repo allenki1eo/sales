@@ -2,17 +2,21 @@
 
 import { useEffect, useState } from "react";
 import {
-  Clock, Users, Package, TrendingUp, Trophy, Route, Wallet, CalendarDays, Receipt, Globe2, CheckCircle2,
+  Clock, Users, Package, TrendingUp, Trophy, Wallet, CalendarDays, Receipt, CheckCircle2, Boxes, Coins,
 } from "lucide-react";
 import { StatCard, StatCardSkeleton } from "@/components/dashboard/stat-card";
+import { MiniStat, MiniStatSkeleton } from "@/components/dashboard/mini-stat";
 import { SalesChart } from "@/components/dashboard/sales-chart";
+import { RevenueBreakdownChart } from "@/components/dashboard/revenue-breakdown-chart";
+import { TopRoutesChart } from "@/components/dashboard/top-routes-chart";
 import { RankedList } from "@/components/dashboard/ranked-list";
 import { RecentRequests, RecentRequest } from "@/components/dashboard/recent-requests";
 import { DashboardHeader, localToday } from "@/components/dashboard/dashboard-header";
 import { generateMonthOptions } from "@/components/dashboard/dashboard-utils";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PeriodChip } from "@/components/charts/chart-kit";
+import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Money } from "@/components/ui/money";
+import { Money, ResponsiveMoney } from "@/components/ui/money";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -50,9 +54,16 @@ export function DashboardSkeleton() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => <StatCardSkeleton key={i} />)}
       </div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Skeleton className="h-[320px] rounded-xl lg:col-span-2" />
-        <Skeleton className="h-[320px] rounded-xl" />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {[0, 1, 2, 3, 4, 5].map((i) => <MiniStatSkeleton key={i} />)}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-12">
+        <Skeleton className="h-[380px] rounded-xl lg:col-span-8" />
+        <Skeleton className="h-[380px] rounded-xl lg:col-span-4" />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-12">
+        <Skeleton className="h-[340px] rounded-xl lg:col-span-7" />
+        <Skeleton className="h-[340px] rounded-xl lg:col-span-5" />
       </div>
       <span className="sr-only">Loading…</span>
     </div>
@@ -103,18 +114,12 @@ export function AdminDashboard() {
 
   const { stats } = data;
   const monthLabel = months.find((m) => m.value === selectedMonth)?.label;
-  const topP = data.topProducts.filter((p) => Number(p.total_cartons) > 0);
-  const topC = data.topCustomers.filter((c) => Number(c.total_orders) > 0);
-  const maxP = Math.max(1, ...topP.map((p) => Number(p.total_revenue)));
-  const maxC = Math.max(1, ...topC.map((c) => Number(c.total_revenue)));
-  const maxR = Math.max(1, ...data.topRoutes.map((r) => Number(r.cartons)));
-  const local = data.exportVsLocal.find((e) => !Number(e.is_export));
-  const exp = data.exportVsLocal.find((e) => Number(e.is_export));
-  const marketTotal = (Number(local?.revenue) || 0) + (Number(exp?.revenue) || 0);
-  const localShare = marketTotal ? (Number(local?.revenue) || 0) / marketTotal : 0;
+  const year = selectedMonth.slice(0, 4);
+  const maxP = Math.max(1, ...data.topProducts.map((p) => Number(p.total_revenue)));
+  const maxC = Math.max(1, ...data.topCustomers.map((c) => Number(c.total_revenue)));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       <DashboardHeader months={months} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} />
 
       {/* Headline numbers */}
@@ -122,7 +127,7 @@ export function AdminDashboard() {
         <StatCard
           className="col-span-2 sm:col-span-1"
           title="Today's sales"
-          value={<Money value={stats.today_revenue ?? 0} />}
+          value={<Money value={stats.today_revenue ?? 0} compactAbove={1e9} />}
           subtitle="Approved & dispatched today"
           icon={Receipt}
           tone="gold"
@@ -133,16 +138,11 @@ export function AdminDashboard() {
           subtitle="Awaiting a decision"
           icon={Clock}
           tone="amber"
-          href="/requests"
+          href="/requests?status=pending"
         />
         <StatCard
           title="Outstanding"
-          value={
-            <>
-              <Money value={stats.outstanding_balance ?? 0} compact className="sm:hidden" />
-              <Money value={stats.outstanding_balance ?? 0} className="hidden sm:inline" />
-            </>
-          }
+          value={<Money value={stats.outstanding_balance ?? 0} compactAbove={1e9} />}
           subtitle={`${(stats.customers_with_balance ?? 0).toLocaleString()} customers owe`}
           icon={Wallet}
           tone="rose"
@@ -151,97 +151,76 @@ export function AdminDashboard() {
         <StatCard
           className="col-span-2 sm:col-span-1"
           title="This month"
-          value={<Money value={stats.monthly_revenue} />}
+          value={<Money value={stats.monthly_revenue} compactAbove={1e9} />}
           subtitle={`${stats.monthly_cartons.toLocaleString()} cartons · ${monthLabel}`}
           icon={CalendarDays}
           tone="brand"
         />
       </section>
 
-      {/* Chart + at a glance */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <SalesChart data={data.trend} metric="revenue" />
+      {/* Everything else the dashboard has always shown */}
+      <section aria-label="More figures" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+        <MiniStat label="All-time revenue" icon={TrendingUp} value={<ResponsiveMoney value={stats.total_revenue} />} hint="All approved & dispatched" />
+        <MiniStat label={`${year} revenue`} icon={Coins} value={<ResponsiveMoney value={stats.yearly_revenue} />} hint={`${stats.yearly_cartons.toLocaleString()} cartons`} />
+        <MiniStat label="Monthly cartons" icon={Boxes} value={stats.monthly_cartons.toLocaleString()} hint={monthLabel} />
+        <MiniStat label="Approved requests" icon={CheckCircle2} value={stats.approved_requests.toLocaleString()} hint="Ready to dispatch" />
+        <MiniStat label="Customers" icon={Users} value={stats.total_customers.toLocaleString()} />
+        <MiniStat label="Products" icon={Package} value={stats.total_products.toLocaleString()} />
+      </section>
+
+      {/* Bento: trend + market split */}
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-12">
+        <div className="lg:col-span-8">
+          <SalesChart data={data.trend} />
         </div>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">At a glance</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-0 divide-y text-sm">
-            <GlanceRow icon={TrendingUp} label="All-time sales" value={<Money value={stats.total_revenue} />} />
-            <GlanceRow icon={CalendarDays} label={`${selectedMonth.slice(0, 4)} sales`} value={<Money value={stats.yearly_revenue} />} />
-            <GlanceRow icon={Package} label={`${selectedMonth.slice(0, 4)} cartons`} value={stats.yearly_cartons.toLocaleString()} />
-            <GlanceRow icon={CheckCircle2} label="Approved, not dispatched" value={stats.approved_requests.toLocaleString()} />
-            <GlanceRow icon={Users} label="Customers" value={stats.total_customers.toLocaleString()} />
-            <GlanceRow icon={Package} label="Products" value={stats.total_products.toLocaleString()} />
-            {marketTotal > 0 && (
-              <div className="space-y-2 pt-3">
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1.5"><Globe2 className="h-3.5 w-3.5" /> Local vs export</span>
-                  <span className="tabular">{Math.round(localShare * 100)}% / {100 - Math.round(localShare * 100)}%</span>
-                </div>
-                <div className="flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                  <div className="bg-primary" style={{ width: `${localShare * 100}%` }} />
-                  <div className="bg-chart-2" style={{ width: `${(1 - localShare) * 100}%` }} />
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        <div className="lg:col-span-4">
+          <RevenueBreakdownChart data={data.exportVsLocal} />
+        </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <RankedList
-          title="Top products"
-          description="By sales value"
-          icon={Trophy}
-          rows={topP.map((p) => ({
-            key: p.product_id,
-            label: p.product_name,
-            value: <Money value={Number(p.total_revenue)} compact />,
-            detail: `${Number(p.total_cartons).toLocaleString()} ctn`,
-            share: Number(p.total_revenue) / maxP,
-          }))}
-        />
-        <RankedList
-          title="Top customers"
-          description="By sales value"
-          icon={Users}
-          rows={topC.map((c) => ({
-            key: c.customer_id,
-            label: c.customer_name,
-            value: <Money value={Number(c.total_revenue)} compact />,
-            detail: `${Number(c.total_orders).toLocaleString()} orders`,
-            share: Number(c.total_revenue) / maxC,
-          }))}
-        />
-        <RankedList
-          title="Top routes"
-          description="By cartons delivered"
-          icon={Route}
-          rows={data.topRoutes.map((r) => ({
-            key: r.route,
-            label: r.route,
-            value: `${Number(r.cartons).toLocaleString()} ctn`,
-            detail: `${Number(r.orders).toLocaleString()} trips`,
-            share: Number(r.cartons) / maxR,
-          }))}
-        />
+      {/* Bento: routes + products */}
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <TopRoutesChart data={data.topRoutes} />
+        </div>
+        <div className="lg:col-span-5">
+          <RankedList
+            title="Top products"
+            description="By revenue (approved/dispatched)"
+            icon={Trophy}
+            actions={<PeriodChip>All time</PeriodChip>}
+            rows={data.topProducts.map((p) => ({
+              key: p.product_id,
+              label: p.product_name,
+              value: <Money value={Number(p.total_revenue)} compactAbove={1e11} />,
+              detail: `${Number(p.total_cartons).toLocaleString()} cartons`,
+              share: Number(p.total_revenue) / maxP,
+            }))}
+          />
+        </div>
       </div>
 
-      <RecentRequests requests={data.recentRequests} />
-    </div>
-  );
-}
-
-function GlanceRow({ icon: Icon, label, value }: { icon: typeof Users; label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-3 py-2.5">
-      <span className="flex items-center gap-2 text-muted-foreground">
-        <Icon className="h-4 w-4" aria-hidden="true" />
-        {label}
-      </span>
-      <span className="tabular font-medium">{value}</span>
+      {/* Bento: customers + recent */}
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-12">
+        <div className="lg:col-span-5">
+          <RankedList
+            title="Top customers"
+            description="By revenue (approved/dispatched)"
+            icon={Users}
+            actions={<PeriodChip>All time</PeriodChip>}
+            rows={data.topCustomers.map((c) => ({
+              key: c.customer_id,
+              label: c.customer_name,
+              value: <Money value={Number(c.total_revenue)} compactAbove={1e11} />,
+              detail: `${Number(c.total_orders).toLocaleString()} orders`,
+              share: Number(c.total_revenue) / maxC,
+            }))}
+          />
+        </div>
+        <div className="lg:col-span-7">
+          <RecentRequests requests={data.recentRequests} />
+        </div>
+      </div>
     </div>
   );
 }

@@ -33,7 +33,7 @@ export function StatCard({ title, value, subtitle, icon: Icon, tone = "brand", h
   const body = (
     <Card
       className={cn(
-        "relative h-full overflow-hidden transition-shadow",
+        "relative h-full overflow-hidden bg-gradient-to-br from-card to-muted/40 transition-shadow",
         href && "hover:shadow-md focus-within:ring-2 focus-within:ring-ring",
         className
       )}
