@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import db from "@/lib/db";
 import { parsePagination, cleanText, isIsoDate, parseLineItems } from "@/lib/validation";
 import { sendOrderEvent, sendKpiUpdate } from "@/lib/ims-webhook";
+import { ensureRequestRefTable, findRequestByClientRef, parseClientRef } from "@/lib/request-refs";
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -97,7 +98,16 @@ export async function POST(req: NextRequest) {
     ? body.request_date
     : new Date().toISOString().slice(0, 10);
 
+  const userId = parseInt(session.user.id);
+  const clientRef = parseClientRef(body.client_ref);
+
   try {
+    if (clientRef) {
+      await ensureRequestRefTable();
+      const already = await findRequestByClientRef(clientRef, userId);
+      if (already) return NextResponse.json({ id: already, duplicate: true }, { status: 200 });
+    }
+
     const customer = await db.execute({ sql: "SELECT id FROM customers WHERE id = ?", args: [customerId] });
     if (!customer.rows.length) {
       return NextResponse.json({ error: "Customer not found" }, { status: 400 });
@@ -119,9 +129,15 @@ export async function POST(req: NextRequest) {
       const insertRequest = await tx.execute({
         sql: `INSERT INTO requests (customer_id, user_id, truck_no, driver_name, route, request_date, vat_percent, status)
               VALUES (?, ?, ?, ?, ?, ?, 18, 'pending')`,
-        args: [customerId, parseInt(session.user.id), truckNumber || null, driverName, route, today],
+        args: [customerId, userId, truckNumber || null, driverName, route, today],
       });
       requestId = Number(insertRequest.lastInsertRowid);
+      if (clientRef) {
+        await tx.execute({
+          sql: "INSERT INTO request_client_refs (client_ref, request_id, user_id) VALUES (?, ?, ?)",
+          args: [clientRef, requestId, userId],
+        });
+      }
 
       for (const item of parsed.items) {
         await tx.execute({
@@ -136,8 +152,13 @@ export async function POST(req: NextRequest) {
         args: [requestId, session.user.id],
       });
       await tx.commit();
-    } catch (err) {
+    } catch (err: any) {
       await tx.rollback().catch(() => {});
+      // Two identical submissions raced: the other one won, return its request.
+      if (clientRef && /UNIQUE|PRIMARY KEY/i.test(String(err?.message))) {
+        const winner = await findRequestByClientRef(clientRef, userId);
+        if (winner) return NextResponse.json({ id: winner, duplicate: true }, { status: 200 });
+      }
       throw err;
     } finally {
       tx.close();

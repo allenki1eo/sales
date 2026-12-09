@@ -63,16 +63,16 @@ export function StatCard({
 
   return (
     <Card className={cn("border-l-4", colors.border, className)}>
-      <CardContent className="p-5">
+      <CardContent className="p-4 sm:p-5">
         <div className="flex items-start justify-between">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-muted-foreground truncate">{title}</p>
+            <p className="text-xs sm:text-sm font-medium text-muted-foreground leading-snug">{title}</p>
             <p className="mt-1 text-lg sm:text-2xl font-bold tracking-tight break-all leading-tight">{value}</p>
             {subtitle && (
               <p className="mt-1 text-xs text-muted-foreground">{subtitle}</p>
             )}
           </div>
-          <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-sm ml-3", colors.icon)}>
+          <div className={cn("flex h-9 w-9 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl shadow-sm ml-2 sm:ml-3", colors.icon)}>
             <Icon className="h-5 w-5" />
           </div>
         </div>

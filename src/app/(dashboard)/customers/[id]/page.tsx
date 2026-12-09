@@ -189,7 +189,7 @@ export default function ViewCustomerPage() {
         <span className={`text-sm px-3 py-1 rounded-lg font-medium ${customer.is_export ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"}`}>
           {customer.is_export ? "Export Customer (No VAT)" : "Local Customer (18% VAT)"}
         </span>
-        {customer.charges_efd && (
+        {!!customer.charges_efd && (
           <span className="text-sm bg-amber-100 text-amber-700 px-3 py-1 rounded-lg font-medium">
             EFD Machine · TZS {customer.efd_profit_per_carton}/carton
           </span>

@@ -46,6 +46,8 @@ RUN groupadd --system --gid 1001 nodejs && \
 # Next.js standalone output
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# Icons, manifest assets and the generated service worker (public/sw.js)
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 
 USER nextjs
 

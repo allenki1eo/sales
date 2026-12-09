@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
@@ -6,8 +6,33 @@ import { Providers } from "@/components/providers";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "East African Spirit Sales System",
+  title: {
+    default: "East African Spirit Sales System",
+    template: "%s | EAS Sales",
+  },
   description: "Sales management system for East African Spirit (T) Ltd",
+  applicationName: "EAS Sales",
+  manifest: "/manifest.webmanifest",
+  formatDetection: { telephone: false },
+  icons: {
+    icon: [
+      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  // iOS "Add to Home Screen": opens full screen with the app's own title.
+  appleWebApp: { capable: true, title: "EAS Sales", statusBarStyle: "default" },
+  // Chrome's current name for the standalone flag (the apple- one is deprecated but still needed on iOS).
+  other: { "mobile-web-app-capable": "yes" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#4f46e5",
+  width: "device-width",
+  initialScale: 1,
+  // Lets the layout use the full screen on notched phones; safe-area padding is applied in the shell.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

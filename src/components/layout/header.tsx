@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu, Bell, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface HeaderProps {
@@ -12,11 +12,11 @@ interface HeaderProps {
 
 export function Header({ onMenuClick, onCollapseClick, collapsed, title }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4 lg:px-6">
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b pt-[env(safe-area-inset-top)] box-content bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4 lg:px-6">
       {/* Mobile hamburger */}
       <Button variant="ghost" size="icon" className="lg:hidden" onClick={onMenuClick}>
         <Menu className="h-5 w-5" />
-        <span className="sr-only">Open sidebar</span>
+        <span className="sr-only">Open menu</span>
       </Button>
 
       {/* Desktop collapse toggle */}
@@ -36,11 +36,6 @@ export function Header({ onMenuClick, onCollapseClick, collapsed, title }: Heade
 
       <div className="flex-1" />
 
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" className="relative">
-          <Bell className="h-4 w-4" />
-        </Button>
-      </div>
     </header>
   );
 }
